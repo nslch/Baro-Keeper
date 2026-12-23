@@ -437,3 +437,63 @@ main { padding: 14px 16px; }
   display: none;
   white-space: nowrap;
 }
+/* 주간 한 줄 캘린더 (구글 캘린더 스타일) */
+.week-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  text-align: center;
+}
+.week-strip-col {
+  background: #FFFCF6;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 6px 2px 5px;
+  min-height: 78px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.week-strip-col.today {
+  border: 2px solid var(--tan);
+  background: var(--butter-soft);
+}
+.week-strip-col.warn {
+  border-color: #F5C6CB;
+  background: var(--red-soft);
+}
+.ws-dow { font-size: 10px; font-weight: 700; color: var(--brown-light); }
+.ws-date {
+  width: 24px;
+  height: 24px;
+  line-height: 24px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 800;
+}
+.week-strip-col.today .ws-date {
+  background: var(--brown);
+  color: #fff;
+}
+.ws-chips {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ws-chip {
+  font-size: 9px;
+  font-weight: 700;
+  background: var(--butter-soft);
+  color: var(--brown);
+  border-radius: 4px;
+  padding: 1px 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ws-chip.withBaera { background: var(--blue-soft); color: var(--blue); }
+.ws-chip.personal { background: var(--orange-soft); color: var(--orange); }
+.ws-more { font-size: 9px; color: var(--brown-light); font-weight: 700; }
