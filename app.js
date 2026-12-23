@@ -1,8 +1,7 @@
 /* ==========================================================================
    [01. 기본 설정 & 상수]  ※ API 주소, 가족 명단, 기본 점수 규칙
    ========================================================================== */
-// ★ Apps Script [배포] → [배포 관리]의 웹 앱 URL을 아래 따옴표 안에 붙여넣으세요!
-const API_URL = "여기에_Apps_Script_배포_URL_붙여넣기";
+const API_URL = "https://script.google.com/macros/s/AKfycbw1ySt9GCP5f7zO81kGQOYO3QSWwHmAIxzqwMvPD96KVRA3eplXrCU-YyNXXAUKJ_M/exec";
 
 const MEMBERS = ["아빠", "엄마", "찬희", "찬영이"];
 const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "찬영이": "👦" };
@@ -10,18 +9,19 @@ const USER_KEY = "BaroKeeperUser";
 const CACHE_KEY = "BaroKeeperCache_v3";
 const PIN_SESSION_KEY = "BaroKeeperPinOk";
 const DEFAULT_TARGET_WEIGHT = 7.0;
+const DEFAULT_FAV_SNACKS = ["닭가슴살 져키", "덴탈껌", "고구마 큐브", "트릿"];
 const DEFAULT_RULES = {
-  walkBase: 30,        // 산책 기본 점수
-  walkPerMin: 1,       // 산책 1분당 점수
-  walkPer100m: 1,      // 산책 100m당 점수
-  withBaeraBonus: 50,  // 배라 동반 외출 보너스
-  personalCost: 100    // 개인 외출 기본 차감 점수
+  walkBase: 30,
+  walkPerMin: 1,
+  walkPer100m: 1,
+  withBaeraBonus: 50,
+  personalCost: 100
 };
 const hasApi = API_URL && API_URL.startsWith("https://script.google.com/");
 
 
 /* ==========================================================================
-   [02. 유틸리티 함수]  ※ 보안 이스케이프(XSS 방지), 날짜/시간 계산
+   [02. 유틸리티 함수]
    ========================================================================== */
 const esc = (str) => String(str ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
@@ -61,6 +61,7 @@ const defaultSharedState = {
   weight: { value: 0, date: "" },
   weightHistory: [],
   targetWeight: DEFAULT_TARGET_WEIGHT,
+  favoriteSnacks: [...DEFAULT_FAV_SNACKS],
   rules: { ...DEFAULT_RULES },
   familyPin: "",
   snacks: [],
@@ -76,7 +77,8 @@ const defaultSharedState = {
 let currentUser = localStorage.getItem(USER_KEY) || null;
 let state = loadCache();
 let calView = new Date();
-let weekOffset = 0; // 0: 이번 주, -1: 지난 주, +1: 다음 주
+let weekOffset = 0;
+let detailDateStr = todayStr();
 let walkTimerId = null;
 let watchId = null;
 let wakeLock = null;
@@ -87,7 +89,7 @@ let lastSaveTs = 0;
 
 
 /* ==========================================================================
-   [04. 데이터 병합 & 구글 시트 동기화]  ※ 동시 저장 충돌 방지(id/updatedAt)
+   [04. 데이터 병합 & 구글 시트 동기화]
    ========================================================================== */
 function ensureIds(arr) {
   if (!Array.isArray(arr)) return [];
@@ -107,6 +109,7 @@ function mergeState(rawObj) {
   merged.weight = { ...base.weight, ...(rawObj.weight || {}) };
   const tw = parseFloat(rawObj.targetWeight);
   merged.targetWeight = (!isNaN(tw) && tw > 0) ? tw : DEFAULT_TARGET_WEIGHT;
+  merged.favoriteSnacks = Array.isArray(rawObj.favoriteSnacks) ? rawObj.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
   merged.rules = { ...DEFAULT_RULES, ...(rawObj.rules || {}) };
   merged.familyPin = String(rawObj.familyPin || "");
   merged.deletedIds = Array.isArray(rawObj.deletedIds) ? rawObj.deletedIds : [];
@@ -229,7 +232,7 @@ function syncFromCloud(showMsg = false) {
 
 
 /* ==========================================================================
-   [05. 공통 UI / 모달 / 로그인 / PIN 보안 / 규칙 설정]
+   [05. 공통 UI / 모달 / 로그인 / PIN 보안 / 설정(목표몸무게·자주주는간식)]
    ========================================================================== */
 function toast(msg) {
   const el = document.getElementById("toast");
@@ -277,8 +280,40 @@ function verifyFamilyPin() {
   }
 }
 
+function renderFavSnackManageList() {
+  const box = document.getElementById("favSnackManageList");
+  if (!box) return;
+  const list = state.favoriteSnacks || [];
+  box.innerHTML = list.length
+    ? list.map((name, idx) => `
+        <span class="fav-manage-chip">
+          ${esc(name)}
+          <button type="button" onclick="removeFavoriteSnack(${idx})">×</button>
+        </span>`).join("")
+    : `<span class="list-sub">등록된 자주 주는 간식이 없습니다.</span>`;
+}
+
+function addFavoriteSnack() {
+  const input = document.getElementById("newFavSnackInput");
+  const name = input.value.trim();
+  if (!name) return toast("간식 이름을 입력해 주세요.");
+  if (!Array.isArray(state.favoriteSnacks)) state.favoriteSnacks = [];
+  if (state.favoriteSnacks.includes(name)) return toast("이미 등록된 간식입니다.");
+  state.favoriteSnacks.push(name);
+  input.value = "";
+  renderFavSnackManageList();
+}
+
+function removeFavoriteSnack(idx) {
+  state.favoriteSnacks.splice(idx, 1);
+  renderFavSnackManageList();
+}
+
 function openSettingsModal() {
   const r = state.rules || DEFAULT_RULES;
+  document.getElementById("ruleTargetWeight").value = formatKg(state.targetWeight || DEFAULT_TARGET_WEIGHT);
+  document.getElementById("newFavSnackInput").value = "";
+  renderFavSnackManageList();
   document.getElementById("ruleWalkBase").value = r.walkBase;
   document.getElementById("ruleWalkMin").value = r.walkPerMin;
   document.getElementById("ruleWalk100m").value = r.walkPer100m;
@@ -287,7 +322,12 @@ function openSettingsModal() {
   document.getElementById("ruleFamilyPin").value = state.familyPin || "";
   openModal("settingsModal");
 }
+
 function saveSettings() {
+  const tw = parseFloat(document.getElementById("ruleTargetWeight").value);
+  if (!isNaN(tw) && tw > 0 && tw <= 100) {
+    state.targetWeight = +tw.toFixed(2);
+  }
   state.rules = {
     walkBase: Math.max(0, Number(document.getElementById("ruleWalkBase").value) || 0),
     walkPerMin: Math.max(0, Number(document.getElementById("ruleWalkMin").value) || 0),
@@ -298,7 +338,7 @@ function saveSettings() {
   state.familyPin = document.getElementById("ruleFamilyPin").value.trim();
   if (state.familyPin) sessionStorage.setItem(PIN_SESSION_KEY, state.familyPin);
   saveState(); closeModal("settingsModal"); renderAll();
-  toast("가족 규칙 및 설정 저장 완료!");
+  toast("설정 저장 완료!");
 }
 
 
@@ -416,7 +456,7 @@ function openRankingModal() {
 
 
 /* ==========================================================================
-   [08. 배라 상태 - 몸무게 & 추세 그래프 & 간식 CRUD]
+   [08. 배라 상태 - 몸무게 & 추세 그래프 & 간식 CRUD(선택버튼·개수·사유)]
    ========================================================================== */
 function renderWeightChart(targetW) {
   const box = document.getElementById("weightChartBox");
@@ -501,34 +541,89 @@ function deleteWeightEntry(id) {
   saveState(); renderAll();
 }
 
+function renderFavSnackQuickButtons(selectedName = "") {
+  const box = document.getElementById("favSnackQuickButtons");
+  if (!box) return;
+  const list = state.favoriteSnacks || [];
+  box.innerHTML = list.length
+    ? list.map(name => `
+        <button type="button" class="select-chip ${selectedName === name ? "active" : ""}" onclick="pickFavSnack('${esc(name).replace(/'/g, "\\'")}')">
+          ${esc(name)}
+        </button>`).join("")
+    : `<span class="list-sub">⚙️ 설정에서 자주 주는 간식을 추가해 보세요.</span>`;
+}
+
+function pickFavSnack(name) {
+  document.getElementById("snackName").value = name;
+  renderFavSnackQuickButtons(name);
+}
+
+function pickSnackCount(n) {
+  document.getElementById("snackCount").value = n;
+  syncSnackCountChips();
+}
+
+function syncSnackCountChips() {
+  const v = Number(document.getElementById("snackCount").value) || 0;
+  document.querySelectorAll("#snackCountButtons .select-chip").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx + 1 === v);
+  });
+}
+
+function pickSnackReason(reason) {
+  document.getElementById("snackMemo").value = reason;
+  document.querySelectorAll("#snackReasonButtons .select-chip").forEach(btn => {
+    btn.classList.toggle("active", btn.textContent.trim() === reason);
+  });
+}
+
 function openSnackModal(editId = "") {
   document.getElementById("snackEditId").value = editId;
   if (editId) {
     const s = state.snacks.find(x => x.id === editId);
     document.getElementById("snackModalTitle").textContent = "🦴 간식 기록 수정";
     document.getElementById("snackName").value = s ? s.name : "";
+    document.getElementById("snackCount").value = s && s.count ? s.count : 1;
     document.getElementById("snackMemo").value = s ? (s.memo || "") : "";
+    renderFavSnackQuickButtons(s ? s.name : "");
+    pickSnackReason(s ? (s.memo || "") : "");
   } else {
     document.getElementById("snackModalTitle").textContent = "🦴 배라 간식 기록";
     document.getElementById("snackName").value = "";
+    document.getElementById("snackCount").value = 1;
     document.getElementById("snackMemo").value = "";
+    renderFavSnackQuickButtons("");
+    document.querySelectorAll("#snackReasonButtons .select-chip").forEach(btn => btn.classList.remove("active"));
   }
+  syncSnackCountChips();
   openModal("snackModal");
 }
+
 function saveSnack() {
   const name = document.getElementById("snackName").value.trim();
-  if (!name) return toast("간식 이름을 입력해 주세요.");
+  if (!name) return toast("간식 이름을 선택하거나 입력해 주세요.");
+  const count = Math.max(1, Math.floor(Number(document.getElementById("snackCount").value) || 1));
   const editId = document.getElementById("snackEditId").value;
   const memo = document.getElementById("snackMemo").value.trim();
   if (editId) {
     const idx = state.snacks.findIndex(x => x.id === editId);
-    if (idx >= 0) state.snacks[idx] = { ...state.snacks[idx], name, memo, updatedAt: Date.now() };
+    if (idx >= 0) state.snacks[idx] = { ...state.snacks[idx], name, count, memo, updatedAt: Date.now() };
   } else {
     const now = new Date();
-    state.snacks.unshift({ id: makeId(), name, memo, who: currentUser || "가족", time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`, updatedAt: Date.now() });
+    state.snacks.unshift({
+      id: makeId(),
+      name,
+      count,
+      memo,
+      who: currentUser || "가족",
+      time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+      updatedAt: Date.now()
+    });
   }
   saveState(); closeModal("snackModal"); renderAll();
+  toast(`${name} ${count}개 기록 완료!`);
 }
+
 function deleteSnack(id) {
   if (!confirm("이 간식 기록을 삭제할까요?")) return;
   state.snacks = state.snacks.filter(x => x.id !== id);
@@ -596,7 +691,7 @@ function deleteHospital(id) {
 
 
 /* ==========================================================================
-   [10. 외출 캘린더 & 이번 주 가족 일정(+배라 혼자 시간 통합)]
+   [10. 외출 캘린더 & 한 줄 주간 보기 & 날짜 세부창 팝업]
    ========================================================================== */
 function getCurrentMemberStatus() {
   const now = new Date(), d = todayStr();
@@ -629,16 +724,8 @@ function calcAloneOverlap(dateStr) {
   return intervals.map(([a, b]) => `${toHHMM(a)}~${toHHMM(b)}`);
 }
 
-function changeWeek(delta) {
-  weekOffset += delta;
-  renderWeeklyFamilySchedule();
-}
-function resetWeekToday() {
-  weekOffset = 0;
-  renderWeeklyFamilySchedule();
-}
-
-let detailDateStr = todayStr(); // 세부창 팝업이 보고 있는 날짜
+function changeWeek(delta) { weekOffset += delta; renderWeeklyFamilySchedule(); }
+function resetWeekToday() { weekOffset = 0; renderWeeklyFamilySchedule(); }
 
 function renderWeeklyFamilySchedule() {
   const box = document.getElementById("weeklyScheduleAndAlone");
@@ -685,25 +772,21 @@ function renderWeeklyFamilySchedule() {
   box.innerHTML = html;
 }
 
-// 날짜 세부창 팝업 열기 / 이동
 function openDayDetailModal(ds) {
   detailDateStr = ds;
   renderDayDetailModal();
   openModal("dayDetailModal");
 }
-
 function moveDetailDay(delta) {
   const d = new Date(detailDateStr + "T00:00:00");
   d.setDate(d.getDate() + delta);
   detailDateStr = formatLocalDate(d);
   renderDayDetailModal();
 }
-
 function addScheduleFromDetail() {
   closeModal("dayDetailModal");
   openScheduleModal(detailDateStr);
 }
-
 function renderDayDetailModal() {
   const titleEl = document.getElementById("dayDetailTitle");
   const badgeEl = document.getElementById("dayDetailAloneBadge");
@@ -735,6 +818,7 @@ function renderDayDetailModal() {
         </div>`).join("")
     : `<div class="list-sub" style="padding:12px 0; text-align:center;">등록된 일정이 없습니다.</div>`;
 }
+
 function changeCalMonth(delta) {
   calView = new Date(calView.getFullYear(), calView.getMonth() + delta, 1);
   renderCalendar();
@@ -756,7 +840,7 @@ function renderCalendar() {
     const ds = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const items = state.schedules.filter(s => s.date === ds);
     const icons = items.slice(0, 3).map(getSchIcon).join("");
-    html += `<div class="cal-day ${ds === todayStr() ? "today" : ""}" onclick="openScheduleModal('${ds}')">
+    html += `<div class="cal-day ${ds === todayStr() ? "today" : ""}" onclick="openDayDetailModal('${ds}')">
       <span class="cal-num">${d}</span>
       <span class="cal-icons">${icons}</span>
       ${items.length ? `<span class="cal-count">${items.length}건</span>` : `<span></span>`}
@@ -1036,7 +1120,10 @@ function renderAll() {
   document.getElementById("snackList").innerHTML = state.snacks.length
     ? state.snacks.map(s => `
         <div class="list-item">
-          <div><strong>${esc(s.name)}</strong><div class="list-sub">${esc(s.who)} · ${esc(s.time)}${s.memo ? " · " + esc(s.memo) : ""}</div></div>
+          <div>
+            <strong>${esc(s.name)} ${s.count ? `${esc(s.count)}개` : ""}</strong>
+            <div class="list-sub">${esc(s.who)} · ${esc(s.time)}${s.memo ? " · " + esc(s.memo) : ""}</div>
+          </div>
           <div class="item-actions">
             <button class="mini-btn" onclick="openSnackModal('${esc(s.id)}')">수정</button>
             <button class="mini-btn del" onclick="deleteSnack('${esc(s.id)}')">삭제</button>
