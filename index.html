@@ -3,21 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <meta name="theme-color" content="#FAF3E6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="배라 지킴이" />
   <title>배라 지킴이</title>
-  <link rel="manifest" href="manifest.json" />
+  <link rel="manifest" href="manifest.json?v=4" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=4" />
 </head>
 <body>
   <div class="app-shell">
     <!-- 상단 헤더 -->
     <header class="topbar">
-      <div class="brand">🐾 배라 지킴이</div>
+      <button class="brand-btn" onclick="openEventsModal()" title="배라 이벤트 보기">
+        <img src="icon.png" alt="배라" class="brand-icon" />
+        <span>배라 지킴이</span>
+      </button>
       <div class="topbar-actions">
         <button class="chip-btn" onclick="openSettingsModal()" title="설정">⚙️</button>
         <button class="chip-btn" id="syncBtn" onclick="syncFromCloud(true)">🔄 동기화</button>
@@ -69,24 +75,41 @@
       <!-- 3. 홈 탭 -->
       <section class="tab-pane active" id="tab-home">
         <div class="status-banner safe" id="homeBanner">
-          <div id="homeBannerTitle" style="font-size:16px; font-weight:900;">배라 상태를 불러오는 중...</div>
-          <div id="homeBannerSub" style="font-size:12px; opacity:0.9; margin-top:4px;"></div>
-          <div id="homeLocRow" style="display:none; margin-top:8px; align-items:center; justify-content:space-between; gap:6px;">
+          <div class="banner-main-row">
+            <button class="baera-photo-btn" onclick="openBaeraPhotos()" title="구글 포토에서 배라 사진 보기">
+              <img src="icon.png" alt="배라 사진 보기" class="baera-banner-icon" />
+              <span class="baera-photo-badge">📸</span>
+            </button>
+            <div style="flex:1; min-width:0;">
+              <div id="homeBannerTitle" style="font-size:16px; font-weight:900;">배라 상태를 불러오는 중...</div>
+              <div id="homeBannerSub" style="font-size:12px; opacity:0.9; margin-top:4px;"></div>
+            </div>
+          </div>
+          <div id="homeLocRow" style="display:none; margin-top:10px; align-items:center; justify-content:space-between; gap:6px;">
             <span id="homeLocationPill" class="badge badge-blue" style="text-align:left;">📍 위치 확인 중...</span>
             <button class="mini-btn" onclick="updateCurrentLocation()">위치 갱신</button>
           </div>
         </div>
 
+        <!-- 크게 키운 클리커 버튼 -->
+        <div class="card" style="padding:10px;">
+          <button class="clicker-big-btn" onclick="playClicker()">
+            <span style="font-size:24px;">🔔</span>
+            <span>배라 클리커 (최대 음량)</span>
+          </button>
+        </div>
+
         <div class="card">
           <div class="card-title">
             <span>👨‍👩‍👧‍👦 우리 가족 현재 위치</span>
-            <button class="mini-btn" onclick="playClicker()">🔔 클리커</button>
           </div>
           <div class="family-grid" id="familyGrid"></div>
         </div>
 
-        <div class="card" id="homeWalkSummary"></div>
-        <div class="card" id="homeHospitalCard"></div>
+        <!-- 클릭 시 각 탭으로 이동하는 요약 카드들 -->
+        <div class="card clickable-card" id="homeWeightCard" onclick="switchTab('status')"></div>
+        <div class="card clickable-card" id="homeWalkSummary" onclick="switchTab('wallet')"></div>
+        <div class="card clickable-card" id="homeHospitalCard" onclick="switchTab('hospital')"></div>
       </section>
 
       <!-- 4. 외출 캘린더 탭 -->
@@ -100,7 +123,7 @@
           <div class="cal-header">
             <div class="cal-nav">
               <button class="mini-btn" onclick="changeWeek(-1)">◀</button>
-              <strong id="weekTitle">이번 주 가족 일정</strong>
+              <strong id="weekTitle">이번 주</strong>
               <button class="mini-btn" onclick="changeWeek(1)">▶</button>
             </div>
             <button class="mini-btn" onclick="resetWeekToday()">이번 주</button>
@@ -207,6 +230,20 @@
     </div>
   </div>
 
+  <!-- 이벤트 창 팝업 모달 (좌상단 배라 지킴이 클릭) -->
+  <div class="modal-backdrop" id="eventsModal">
+    <div class="modal">
+      <div class="cal-header" style="margin-bottom:8px;">
+        <h3 style="margin:0;">🎉 배라 이벤트 알림</h3>
+        <button class="mini-btn" onclick="closeModal('eventsModal')">닫기</button>
+      </div>
+      <div id="importantEventsBox" style="margin-bottom:12px;"></div>
+      <strong style="font-size:13px; display:block; margin-bottom:6px;">📝 최근 활동 / 단순 조작 로그</strong>
+      <div id="simpleEventsList" style="margin-bottom:12px;"></div>
+      <button class="btn btn-primary btn-sm" onclick="closeModal('eventsModal')">확인</button>
+    </div>
+  </div>
+
   <!-- PIN 잠금 모달 -->
   <div class="modal-backdrop" id="pinModal">
     <div class="modal">
@@ -218,7 +255,7 @@
     </div>
   </div>
 
-  <!-- 설정 모달 (점수 규칙 + 목표 몸무게 + 자주 주는 간식 + PIN) -->
+  <!-- 설정 모달 -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
       <h3>⚙️ 가족 규칙 및 설정</h3>
@@ -226,7 +263,10 @@
         <label>⚖️ 배라 목표 몸무게 (kg)</label>
         <input type="number" step="0.1" id="ruleTargetWeight" placeholder="예: 7.0" />
       </div>
-
+      <div class="form-row">
+        <label>📸 배라 구글 포토 앨범 링크</label>
+        <input type="url" id="rulePhotoAlbumUrl" placeholder="https://photos.app.goo.gl/..." />
+      </div>
       <div class="form-row">
         <label>🦴 자주 주는 간식 관리</label>
         <div style="display:flex; gap:6px;">
@@ -278,22 +318,19 @@
     </div>
   </div>
 
-  <!-- 간식 기록 모달 (자주 주는 간식 버튼 + 개수 + 사유 선택) -->
+  <!-- 간식 기록 모달 -->
   <div class="modal-backdrop" id="snackModal">
     <div class="modal">
       <h3 id="snackModalTitle">🦴 배라 간식 기록</h3>
       <input type="hidden" id="snackEditId" />
-
       <div class="form-row">
         <label>자주 주는 간식 선택 (설정에서 추가)</label>
         <div id="favSnackQuickButtons" class="chip-select-wrap"></div>
       </div>
-
       <div class="form-row">
         <label>간식 이름</label>
         <input type="text" id="snackName" placeholder="버튼 선택 또는 직접 입력" />
       </div>
-
       <div class="form-row">
         <label>개수</label>
         <div class="chip-select-wrap" id="snackCountButtons" style="margin-bottom:6px;">
@@ -305,7 +342,6 @@
         </div>
         <input type="number" id="snackCount" min="1" value="1" oninput="syncSnackCountChips()" />
       </div>
-
       <div class="form-row">
         <label>사유</label>
         <div class="chip-select-wrap" id="snackReasonButtons" style="margin-bottom:6px;">
@@ -318,7 +354,6 @@
         </div>
         <input type="text" id="snackMemo" placeholder="사유 선택 또는 직접 입력" />
       </div>
-
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('snackModal')">취소</button>
         <button class="btn btn-primary" onclick="saveSnack()">저장</button>
@@ -394,6 +429,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>
