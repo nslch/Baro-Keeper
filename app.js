@@ -1060,13 +1060,13 @@ function renderAll() {
     </div>`;
   }).join("");
 
-  renderWalkSummaryInto("homeWalkSummary");
-  renderHospitalSummaryInto("homeHospitalCard");
-  renderWeeklyFamilySchedule();
-  renderCalendar();
-  renderWalkStreak();
-  renderWalkSummaryInto("walletWalkSummary");
-  renderPointsSection();
+  try { renderWalkSummaryInto("homeWalkSummary"); } catch (e) { console.error(e); }
+  try { renderHospitalSummaryInto("homeHospitalCard"); } catch (e) { console.error(e); }
+  try { renderWeeklyFamilySchedule(); } catch (e) { console.error(e); }
+  try { renderCalendar(); } catch (e) { console.error(e); }
+  try { renderWalkStreak(); } catch (e) { console.error(e); }
+  try { renderWalkSummaryInto("walletWalkSummary"); } catch (e) { console.error(e); }
+  try { renderPointsSection(); } catch (e) { console.error(e); }
 
   document.getElementById("walkHistory").innerHTML = state.walks.length
     ? state.walks.map(w => `
