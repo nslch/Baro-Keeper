@@ -372,5 +372,21 @@
   <div class="toast" id="toast"></div>
 
   <script src="app.js"></script>
+  <!-- 날짜 세부창 팝업 모달 -->
+  <div class="modal-backdrop" id="dayDetailModal">
+    <div class="modal">
+      <div class="cal-header" style="margin-bottom:10px;">
+        <h3 id="dayDetailTitle" style="margin:0;">날짜 세부 일정</h3>
+        <span id="dayDetailAloneBadge"></span>
+      </div>
+      <div id="dayDetailList" style="margin-bottom:12px;"></div>
+      <button class="btn btn-primary btn-sm" style="margin-bottom:8px;" onclick="addScheduleFromDetail()">+ 이 날짜에 일정 추가</button>
+      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+        <button class="btn btn-secondary btn-sm" onclick="moveDetailDay(-1)">◀ 이전 날짜</button>
+        <button class="btn btn-secondary btn-sm" onclick="closeModal('dayDetailModal')">닫기</button>
+        <button class="btn btn-secondary btn-sm" onclick="moveDetailDay(1)">다음 날짜 ▶</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
