@@ -1,0 +1,27 @@
+{
+  "name": "배라 지킴이",
+  "short_name": "배라 지킴이",
+  "description": "우리 가족 배라 케어 및 산책·일정 관리 앱",
+  "id": "/Baro-Keeper/",
+  "start_url": "/Baro-Keeper/",
+  "scope": "/Baro-Keeper/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FBF6EA",
+  "theme_color": "#FBF6EA",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
