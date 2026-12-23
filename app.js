@@ -1,5 +1,8 @@
+/* ==========================================================================
+   [01. 기본 설정 & 상수]  ※ API 주소, 가족 명단, 기본 점수 규칙
+   ========================================================================== */
 // ★ Apps Script [배포] → [배포 관리]의 웹 앱 URL을 아래 따옴표 안에 붙여넣으세요!
-const API_URL = "https://script.google.com/macros/s/AKfycbw1ySt9GCP5f7zO81kGQOYO3QSWwHmAIxzqwMvPD96KVRA3eplXrCU-YyNXXAUKJ_M/exec";
+const API_URL = "여기에_Apps_Script_배포_URL_붙여넣기";
 
 const MEMBERS = ["아빠", "엄마", "찬희", "찬영이"];
 const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "찬영이": "👦" };
@@ -7,9 +10,19 @@ const USER_KEY = "BaroKeeperUser";
 const CACHE_KEY = "BaroKeeperCache_v3";
 const PIN_SESSION_KEY = "BaroKeeperPinOk";
 const DEFAULT_TARGET_WEIGHT = 7.0;
-const DEFAULT_RULES = { walkBase: 30, walkPerMin: 1, walkPer100m: 1, withBaeraBonus: 50, personalCost: 100 };
+const DEFAULT_RULES = {
+  walkBase: 30,        // 산책 기본 점수
+  walkPerMin: 1,       // 산책 1분당 점수
+  walkPer100m: 1,      // 산책 100m당 점수
+  withBaeraBonus: 50,  // 배라 동반 외출 보너스
+  personalCost: 100    // 개인 외출 기본 차감 점수
+};
 const hasApi = API_URL && API_URL.startsWith("https://script.google.com/");
 
+
+/* ==========================================================================
+   [02. 유틸리티 함수]  ※ 보안 이스케이프(XSS 방지), 날짜/시간 계산
+   ========================================================================== */
 const esc = (str) => String(str ?? "")
   .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
   .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -28,10 +41,14 @@ const toMin = (hhmm) => {
 const toHHMM = (min) => `${String(Math.floor(min / 60)).padStart(2, "0")}:${String(min % 60).padStart(2, "0")}`;
 const dayLabel = (dateStr) => {
   const d = new Date(dateStr + "T00:00:00");
-  const dow = ["일","월","화","수","목","금","토"][d.getDay()];
+  const dow = ["일", "월", "화", "수", "목", "금", "토"][d.getDay()];
   return `${d.getMonth() + 1}/${d.getDate()}(${dow})`;
 };
 
+
+/* ==========================================================================
+   [03. 앱 상태(State) & 전역 변수]
+   ========================================================================== */
 const defaultSharedState = {
   version: 1,
   updatedAt: 0,
@@ -59,6 +76,7 @@ const defaultSharedState = {
 let currentUser = localStorage.getItem(USER_KEY) || null;
 let state = loadCache();
 let calView = new Date();
+let weekOffset = 0; // 0: 이번 주, -1: 지난 주, +1: 다음 주
 let walkTimerId = null;
 let watchId = null;
 let wakeLock = null;
@@ -67,6 +85,10 @@ let audioCtx = null;
 let isSaving = false;
 let lastSaveTs = 0;
 
+
+/* ==========================================================================
+   [04. 데이터 병합 & 구글 시트 동기화]  ※ 동시 저장 충돌 방지(id/updatedAt)
+   ========================================================================== */
 function ensureIds(arr) {
   if (!Array.isArray(arr)) return [];
   return arr.map((item, idx) => ({
@@ -205,29 +227,15 @@ function syncFromCloud(showMsg = false) {
     });
 }
 
-function addPointLog(who, delta, reason) {
-  if (!delta) return;
-  state.pointLogs.unshift({
-    id: makeId(),
-    date: todayStr(),
-    who,
-    delta,
-    reason,
-    updatedAt: Date.now()
-  });
-  if (state.pointLogs.length > 200) state.pointLogs = state.pointLogs.slice(0, 200);
-}
 
+/* ==========================================================================
+   [05. 공통 UI / 모달 / 로그인 / PIN 보안 / 규칙 설정]
+   ========================================================================== */
 function toast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
   el.style.display = "block";
   setTimeout(() => { el.style.display = "none"; }, 2200);
-}
-
-function getBalance(user) {
-  const p = state.points[user] || { earned: 0, spent: 0 };
-  return p.earned - p.spent;
 }
 
 function openModal(id) { document.getElementById(id).classList.add("open"); }
@@ -239,6 +247,20 @@ function selectUser(name) {
   closeModal("loginModal");
   renderAll();
   toast(`${name}님으로 접속했어요!`);
+}
+
+function switchTab(tab) {
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+  document.getElementById("tab-" + tab).classList.add("active");
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+}
+
+function switchWalletSubtab(mode) {
+  const isWalk = mode === "walk";
+  document.getElementById("walletSubWalk").style.display = isWalk ? "block" : "none";
+  document.getElementById("walletSubPoints").style.display = isWalk ? "none" : "block";
+  document.getElementById("subtabWalkBtn").classList.toggle("active", isWalk);
+  document.getElementById("subtabPointsBtn").classList.toggle("active", !isWalk);
 }
 
 function checkPinLock() {
@@ -279,6 +301,10 @@ function saveSettings() {
   toast("가족 규칙 및 설정 저장 완료!");
 }
 
+
+/* ==========================================================================
+   [06. 아날로그 금속 클리커 사운드]
+   ========================================================================== */
 function triggerAnalogClick(ctx, startTime, freq, volume) {
   const duration = 0.022, sampleRate = ctx.sampleRate;
   const buffer = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
@@ -314,52 +340,84 @@ function playClicker() {
   toast("딱-깍! 잘했어요 배라 🐶");
 }
 
-function switchTab(tab) {
-  document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
-  document.getElementById("tab-" + tab).classList.add("active");
-  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+
+/* ==========================================================================
+   [07. 포인트 관리 & 로그 & 양도 & 랭킹]
+   ========================================================================== */
+function getBalance(user) {
+  const p = state.points[user] || { earned: 0, spent: 0 };
+  return p.earned - p.spent;
 }
 
-function switchWalletSubtab(mode) {
-  const isWalk = mode === "walk";
-  document.getElementById("walletSubWalk").style.display = isWalk ? "block" : "none";
-  document.getElementById("walletSubPoints").style.display = isWalk ? "none" : "block";
-  document.getElementById("subtabWalkBtn").classList.toggle("active", isWalk);
-  document.getElementById("subtabPointsBtn").classList.toggle("active", !isWalk);
-}
-
-function getCurrentMemberStatus() {
-  const now = new Date(), d = todayStr();
-  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const result = {};
-  MEMBERS.forEach(m => {
-    const active = state.schedules.find(s => s.date === d && s.who === m && s.start <= hhmm && hhmm <= s.end);
-    result[m] = active ? { out: true, returnTime: active.end, type: active.type } : { out: false };
+function addPointLog(who, delta, reason) {
+  if (!delta) return;
+  state.pointLogs.unshift({
+    id: makeId(),
+    date: todayStr(),
+    who,
+    delta,
+    reason,
+    updatedAt: Date.now()
   });
-  return result;
+  if (state.pointLogs.length > 200) state.pointLogs = state.pointLogs.slice(0, 200);
 }
 
-function calcAloneOverlap(dateStr) {
-  const outByMember = {};
-  MEMBERS.forEach(m => { outByMember[m] = []; });
-  state.schedules.forEach(s => {
-    if (s.date !== dateStr || s.type === "withBaera") return;
-    const st = toMin(s.start), en = toMin(s.end);
-    if (en > st && outByMember[s.who]) outByMember[s.who].push([st, en]);
-  });
-  if (MEMBERS.some(m => outByMember[m].length === 0)) return [];
-  const intervals = [];
-  let startM = null;
-  for (let t = 0; t < 1440; t++) {
-    const allOut = MEMBERS.every(m => outByMember[m].some(([a, b]) => a <= t && t < b));
-    if (allOut && startM === null) startM = t;
-    else if (!allOut && startM !== null) { intervals.push([startM, t]); startM = null; }
-  }
-  if (startM !== null) intervals.push([startM, 1440]);
-  return intervals.map(([a, b]) => `${toHHMM(a)}~${toHHMM(b)}`);
+function renderPointsSection() {
+  const sel = document.getElementById("transferTo");
+  const me = currentUser || "찬희";
+  const others = MEMBERS.filter(m => m !== me);
+  sel.innerHTML = others.map(m => `<option value="${m}">${MEMBER_ICONS[m]} ${m}</option>`).join("");
+
+  const logBox = document.getElementById("pointLogList");
+  const logs = state.pointLogs || [];
+  logBox.innerHTML = logs.length
+    ? logs.slice(0, 50).map(l => {
+        const isPlus = l.delta > 0;
+        return `
+          <div class="list-item">
+            <div>
+              <strong>${MEMBER_ICONS[l.who] || ""} ${esc(l.who)}</strong>
+              <div class="list-sub">${esc(l.date)} · ${esc(l.reason)}</div>
+            </div>
+            <strong style="color:${isPlus ? "var(--green)" : "var(--red)"};">${isPlus ? "+" : ""}${l.delta}P</strong>
+          </div>`;
+      }).join("")
+    : `<div class="list-sub">아직 기록된 포인트 변동 내역이 없습니다.</div>`;
 }
 
-// 몸무게 변화 추세 SVG 그래프
+function transferPoints() {
+  const from = currentUser || "찬희";
+  const to = document.getElementById("transferTo").value;
+  const amount = Math.floor(Number(document.getElementById("transferAmount").value));
+  const memo = document.getElementById("transferMemo").value.trim();
+
+  if (!to || from === to) return toast("받는 가족을 선택해 주세요.");
+  if (isNaN(amount) || amount <= 0) return toast("올바른 양도 점수를 입력해 주세요.");
+  if (getBalance(from) < amount) return toast("보유 점수가 부족합니다.");
+
+  state.points[from].spent += amount;
+  state.points[to].earned += amount;
+  addPointLog(from, -amount, `${to}에게 양도${memo ? " (" + memo + ")" : ""}`);
+  addPointLog(to, amount, `${from}에게 받음${memo ? " (" + memo + ")" : ""}`);
+
+  document.getElementById("transferAmount").value = "";
+  document.getElementById("transferMemo").value = "";
+  saveState(); renderAll();
+  toast(`${to}에게 ${amount}P 양도 완료!`);
+}
+
+function openRankingModal() {
+  const earned = [...MEMBERS].sort((a, b) => state.points[b].earned - state.points[a].earned);
+  const spent = [...MEMBERS].sort((a, b) => state.points[b].spent - state.points[a].spent);
+  document.getElementById("rankEarnedList").innerHTML = earned.map((m, i) => `<div class="list-item"><span>${i + 1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].earned}P</strong></div>`).join("");
+  document.getElementById("rankSpentList").innerHTML = spent.map((m, i) => `<div class="list-item"><span>${i + 1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].spent}P</strong></div>`).join("");
+  openModal("rankingModal");
+}
+
+
+/* ==========================================================================
+   [08. 배라 상태 - 몸무게 & 추세 그래프 & 간식 CRUD]
+   ========================================================================== */
 function renderWeightChart(targetW) {
   const box = document.getElementById("weightChartBox");
   const listEl = document.getElementById("weightHistoryList");
@@ -410,264 +468,6 @@ function renderWeightChart(targetW) {
     </div>`).join("");
 }
 
-function deleteWeightEntry(id) {
-  if (!confirm("이 몸무게 기록을 삭제할까요?")) return;
-  state.weightHistory = state.weightHistory.filter(x => x.id !== id);
-  state.deletedIds.push(id);
-  const last = [...state.weightHistory].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
-  state.weight = last ? { value: last.value, date: last.date } : { value: 0, date: "" };
-  saveState(); renderAll();
-}
-
-// 연속 산책 스트릭 & 주간 통계
-function renderWalkStreak() {
-  const box = document.getElementById("walkStreakBox");
-  const dateSet = new Set(state.walks.map(w => w.date));
-  let streak = 0;
-  const cur = new Date();
-  if (!dateSet.has(formatLocalDate(cur))) cur.setDate(cur.getDate() - 1);
-  while (dateSet.has(formatLocalDate(cur))) {
-    streak++;
-    cur.setDate(cur.getDate() - 1);
-  }
-
-  const now = new Date();
-  const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() - 6);
-  const ws = formatLocalDate(weekStart);
-  const weekWalks = state.walks.filter(w => w.date >= ws);
-  const totalMin = weekWalks.reduce((a, b) => a + (Number(b.minutes) || 0), 0);
-  const totalKm = (weekWalks.reduce((a, b) => a + (Number(b.meters) || 0), 0) / 1000).toFixed(2);
-
-  box.innerHTML = `
-    <div class="summary-row">
-      <div class="summary-box"><div class="label">연속 산책</div><div class="val" style="color:var(--orange);">${streak}일 🔥</div></div>
-      <div class="summary-box"><div class="label">최근 7일 횟수</div><div class="val">${weekWalks.length}회</div></div>
-      <div class="summary-box"><div class="label">총 거리/시간</div><div class="val">${totalKm}km · ${totalMin}분</div></div>
-    </div>`;
-}
-
-// 포인트 양도 & 내역
-function renderPointsSection() {
-  const sel = document.getElementById("transferTo");
-  const me = currentUser || "찬희";
-  const others = MEMBERS.filter(m => m !== me);
-  sel.innerHTML = others.map(m => `<option value="${m}">${MEMBER_ICONS[m]} ${m}</option>`).join("");
-
-  const logBox = document.getElementById("pointLogList");
-  const logs = state.pointLogs || [];
-  logBox.innerHTML = logs.length
-    ? logs.slice(0, 50).map(l => {
-        const isPlus = l.delta > 0;
-        return `
-          <div class="list-item">
-            <div>
-              <strong>${MEMBER_ICONS[l.who] || ""} ${esc(l.who)}</strong>
-              <div class="list-sub">${esc(l.date)} · ${esc(l.reason)}</div>
-            </div>
-            <strong style="color:${isPlus ? "var(--green)" : "var(--red)"};">${isPlus ? "+" : ""}${l.delta}P</strong>
-          </div>`;
-      }).join("")
-    : `<div class="list-sub">아직 기록된 포인트 변동 내역이 없습니다.</div>`;
-}
-
-function transferPoints() {
-  const from = currentUser || "찬희";
-  const to = document.getElementById("transferTo").value;
-  const amount = Math.floor(Number(document.getElementById("transferAmount").value));
-  const memo = document.getElementById("transferMemo").value.trim();
-
-  if (!to || from === to) return toast("받는 가족을 선택해 주세요.");
-  if (isNaN(amount) || amount <= 0) return toast("올바른 양도 점수를 입력해 주세요.");
-  if (getBalance(from) < amount) return toast("보유 점수가 부족합니다.");
-
-  state.points[from].spent += amount;
-  state.points[to].earned += amount;
-  addPointLog(from, -amount, `${to}에게 양도${memo ? " (" + memo + ")" : ""}`);
-  addPointLog(to, amount, `${from}에게 받음${memo ? " (" + memo + ")" : ""}`);
-
-  document.getElementById("transferAmount").value = "";
-  document.getElementById("transferMemo").value = "";
-  saveState(); renderAll();
-  toast(`${to}에게 ${amount}P 양도 완료!`);
-}
-
-// 주간 '배라 혼자 시간' 미리보기
-function renderWeeklyAlonePreview() {
-  const box = document.getElementById("weeklyAlonePreview");
-  const rows = [];
-  const base = new Date();
-  for (let i = 0; i < 7; i++) {
-    const d = new Date(base);
-    d.setDate(base.getDate() + i);
-    const ds = formatLocalDate(d);
-    const overlaps = calcAloneOverlap(ds);
-    const isWarn = overlaps.length > 0;
-    rows.push(`
-      <div class="alone-day-row ${isWarn ? "warn" : "safe"}">
-        <span>${i === 0 ? "오늘 · " : ""}${dayLabel(ds)}</span>
-        <span>${isWarn ? "⚠️ " + overlaps.join(", ") : "✅ 안심"}</span>
-      </div>`);
-  }
-  box.innerHTML = `<div class="alone-week-grid">${rows.join("")}</div>`;
-}
-
-function renderHospitalSummaryInto(targetId) {
-  const box = document.getElementById(targetId);
-  const latest = state.hospital.find(h => h.nextDate) || state.hospital[0];
-  if (!latest || !latest.nextDate) {
-    box.innerHTML = `<div class="card-title"><span>🏥 다음 병원 & 예방접종</span></div><div class="list-sub">예정된 병원 방문일이 없습니다.</div>`;
-    return;
-  }
-  const diffDays = Math.floor((new Date(todayStr()) - new Date(latest.nextDate)) / 86400000);
-  let badge = `<span class="badge badge-blue">🔵 예정</span>`;
-  if (diffDays >= 30) badge = `<span class="badge badge-red">🔴 한 달 이상 지남</span>`;
-  else if (diffDays > 0) badge = `<span class="badge badge-orange">🟠 예정일 지남</span>`;
-  box.innerHTML = `
-    <div class="card-title"><span>🏥 다음 병원 & 예방접종</span>${badge}</div>
-    <div style="font-size:14px; font-weight:800;">${esc(latest.nextDate)}</div>
-    <div class="list-sub">접종 예정: ${esc(latest.vaccine || "기록 없음")}</div>`;
-}
-
-function renderWalkSummaryInto(targetId) {
-  const box = document.getElementById(targetId);
-  const last = state.walks[0];
-  if (!last) {
-    box.innerHTML = `<div class="card-title"><span>🐾 최근 산책 요약</span></div><div class="list-sub">아직 산책 기록이 없습니다.</div>`;
-    return;
-  }
-  box.innerHTML = `
-    <div class="card-title"><span>🐾 최근 산책 요약</span><span class="list-sub">${esc(last.date)} · ${esc(last.who)}</span></div>
-    <div class="summary-row">
-      <div class="summary-box"><div class="label">산책 시간</div><div class="val">${last.minutes}분</div></div>
-      <div class="summary-box"><div class="label">이동 거리</div><div class="val">${last.meters >= 1000 ? (last.meters/1000).toFixed(2) + "km" : last.meters + "m"}</div></div>
-      <div class="summary-box"><div class="label">획득 점수</div><div class="val">+${last.points}P</div></div>
-    </div>`;
-}
-
-function renderAll() {
-  const r = state.rules || DEFAULT_RULES;
-  document.getElementById("userChip").textContent = currentUser ? `${MEMBER_ICONS[currentUser]} ${currentUser}` : "로그인";
-  const bal = currentUser ? getBalance(currentUser) : 0;
-  document.getElementById("calMyPoint").textContent = `${bal} P ▾`;
-  document.getElementById("walletMyPoint").textContent = `${bal} P ▾`;
-  document.getElementById("walkRuleText").textContent = `기본 ${r.walkBase}P + 1분당 ${r.walkPerMin}P + 100m당 ${r.walkPer100m}P`;
-  document.getElementById("schWithBaeraSub").textContent = `+${r.withBaeraBonus}점`;
-  document.getElementById("schPersonalSub").textContent = `-${r.personalCost}점`;
-
-  const targetW = (Number(state.targetWeight) > 0) ? Number(state.targetWeight) : DEFAULT_TARGET_WEIGHT;
-  const targetLabel = formatKg(targetW);
-  document.getElementById("targetWeightBadge").textContent = `목표 ${targetLabel}kg`;
-  const hasWeight = state.weight && state.weight.value > 0;
-  const currentW = hasWeight ? Number(state.weight.value) : 0;
-  document.getElementById("weightValue").textContent = hasWeight ? `${currentW.toFixed(2)} kg` : "- kg";
-  document.getElementById("weightDate").textContent = state.weight.date ? `최근 측정일: ${state.weight.date}` : "최근 측정일: 없음";
-  document.getElementById("weightAlert").innerHTML = !hasWeight
-    ? `<div class="list-sub">몸무게를 측정해 기록해 주세요. (현재 목표: ${targetLabel}kg)</div>`
-    : currentW > targetW
-      ? `<div class="badge badge-red">⚠️ 목표 체중(${targetLabel}kg) ${(currentW - targetW).toFixed(2)}kg 초과!</div>`
-      : `<div class="badge badge-green">✅ 목표 체중(${targetLabel}kg) 범위입니다. (${+(targetW - currentW).toFixed(2)}kg 여유)</div>`;
-
-  renderWeightChart(targetW);
-
-  document.getElementById("snackList").innerHTML = state.snacks.length
-    ? state.snacks.map(s => `
-        <div class="list-item">
-          <div><strong>${esc(s.name)}</strong><div class="list-sub">${esc(s.who)} · ${esc(s.time)}${s.memo ? " · " + esc(s.memo) : ""}</div></div>
-          <div class="item-actions">
-            <button class="mini-btn" onclick="openSnackModal('${esc(s.id)}')">수정</button>
-            <button class="mini-btn del" onclick="deleteSnack('${esc(s.id)}')">삭제</button>
-          </div>
-        </div>`).join("")
-    : `<div class="list-sub">기록된 간식이 없습니다.</div>`;
-
-  renderHospitalSummaryInto("hospitalNextCard");
-  document.getElementById("hospitalList").innerHTML = state.hospital.length
-    ? state.hospital.map(h => `
-        <div class="list-item" style="display:block;">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong>${esc(h.date)}</strong>
-            <div class="item-actions">
-              <button class="mini-btn" onclick="openHospitalModal('${esc(h.id)}')">수정</button>
-              <button class="mini-btn del" onclick="deleteHospital('${esc(h.id)}')">삭제</button>
-            </div>
-          </div>
-          <div style="margin-top:4px;">${esc(h.note)}</div>
-          <div class="list-sub">다음 방문: ${esc(h.nextDate || "-")} · 접종: ${esc(h.vaccine || "없음")}</div>
-        </div>`).join("")
-    : `<div class="list-sub">기록된 진료 내역이 없습니다.</div>`;
-
-  const statuses = getCurrentMemberStatus();
-  const homeMembers = MEMBERS.filter(m => !statuses[m].out);
-  const withBaeraOut = MEMBERS.find(m => statuses[m].out && statuses[m].type === "withBaera");
-  const banner = document.getElementById("homeBanner");
-  const locRow = document.getElementById("homeLocRow");
-  const locPill = document.getElementById("homeLocationPill");
-  banner.className = "status-banner";
-  if (state.activeWalk) {
-    banner.classList.add("walk");
-    document.getElementById("homeBannerTitle").textContent = `지금 ${state.activeWalk.who}와 산책 중이에요!`;
-    document.getElementById("homeBannerSub").textContent = `GPS로 이동 거리를 측정하고 있어요.`;
-    locRow.style.display = "flex";
-    locPill.textContent = `📍 ${state.lastAddress || "현재 위치 확인 중..."}`;
-  } else if (withBaeraOut) {
-    banner.classList.add("walk");
-    document.getElementById("homeBannerTitle").textContent = `지금 ${withBaeraOut}와 외출 중이에요!`;
-    document.getElementById("homeBannerSub").textContent = `${statuses[withBaeraOut].returnTime} 귀가 예정`;
-    locRow.style.display = "flex";
-    locPill.textContent = `📍 ${state.lastAddress || "외출 위치 확인 중..."}`;
-  } else if (homeMembers.length > 0) {
-    banner.classList.add("safe");
-    document.getElementById("homeBannerTitle").textContent = `집에 ${homeMembers.join(", ")}와 함께 있어요!`;
-    document.getElementById("homeBannerSub").textContent = `(현재 배라는 혼자가 아니에요)`;
-    locRow.style.display = "none";
-  } else {
-    banner.classList.add("alone");
-    document.getElementById("homeBannerTitle").textContent = `혼자 집을 지키고 있어요`;
-    document.getElementById("homeBannerSub").textContent = `빨리 돌아와 주세요!`;
-    locRow.style.display = "none";
-  }
-
-  document.getElementById("familyGrid").innerHTML = MEMBERS.map(m => {
-    const st = statuses[m];
-    return `<div class="member-card">
-      <div class="member-icon">${MEMBER_ICONS[m]}</div>
-      <div>
-        <div class="member-name">${m}</div>
-        <div class="member-state ${st.out ? "out" : "home"}">${st.out ? "외출 중" : "재택"}</div>
-        ${st.out ? `<div class="member-return">${esc(st.returnTime)} 귀가 예정</div>` : ""}
-      </div>
-    </div>`;
-  }).join("");
-
-  renderWalkSummaryInto("homeWalkSummary");
-  renderHospitalSummaryInto("homeHospitalCard");
-  renderWeeklyAlonePreview();
-  renderCalendar();
-  renderWalkStreak();
-  renderWalkSummaryInto("walletWalkSummary");
-  renderPointsSection();
-
-  document.getElementById("walkHistory").innerHTML = state.walks.length
-    ? state.walks.map(w => `
-        <div class="list-item">
-          <div><strong>${esc(w.who)} · ${w.minutes}분 (${w.meters}m)</strong><div class="list-sub">${esc(w.date)} · +${w.points}P</div></div>
-          <button class="mini-btn del" onclick="deleteWalk('${esc(w.id)}')">삭제</button>
-        </div>`).join("")
-    : `<div class="list-sub">산책 기록이 없습니다.</div>`;
-
-  const wBtn = document.getElementById("walkToggleBtn");
-  if (state.activeWalk) {
-    wBtn.textContent = "🏁 산책 완료!";
-    wBtn.className = "btn btn-danger";
-    if (!walkTimerId) walkTimerId = setInterval(updateWalkUI, 1000);
-    updateWalkUI();
-  } else {
-    wBtn.textContent = "🐾 산책 가자!";
-    wBtn.className = "btn btn-primary";
-  }
-}
-
 function openTargetWeightModal() {
   document.getElementById("targetWeightInput").value = formatKg(state.targetWeight || DEFAULT_TARGET_WEIGHT);
   openModal("targetWeightModal");
@@ -691,6 +491,14 @@ function saveWeight() {
   state.weightHistory.push({ id: makeId(), date, value, updatedAt: Date.now() });
   saveState(); closeModal("weightModal"); renderAll();
   toast(`배라 몸무게 ${value}kg 기록 완료!`);
+}
+function deleteWeightEntry(id) {
+  if (!confirm("이 몸무게 기록을 삭제할까요?")) return;
+  state.weightHistory = state.weightHistory.filter(x => x.id !== id);
+  state.deletedIds.push(id);
+  const last = [...state.weightHistory].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  state.weight = last ? { value: last.value, date: last.date } : { value: 0, date: "" };
+  saveState(); renderAll();
 }
 
 function openSnackModal(editId = "") {
@@ -717,7 +525,7 @@ function saveSnack() {
     if (idx >= 0) state.snacks[idx] = { ...state.snacks[idx], name, memo, updatedAt: Date.now() };
   } else {
     const now = new Date();
-    state.snacks.unshift({ id: makeId(), name, memo, who: currentUser || "가족", time: `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`, updatedAt: Date.now() });
+    state.snacks.unshift({ id: makeId(), name, memo, who: currentUser || "가족", time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`, updatedAt: Date.now() });
   }
   saveState(); closeModal("snackModal"); renderAll();
 }
@@ -726,6 +534,27 @@ function deleteSnack(id) {
   state.snacks = state.snacks.filter(x => x.id !== id);
   state.deletedIds.push(id);
   saveState(); renderAll();
+}
+
+
+/* ==========================================================================
+   [09. 병원 일기 CRUD]
+   ========================================================================== */
+function renderHospitalSummaryInto(targetId) {
+  const box = document.getElementById(targetId);
+  const latest = state.hospital.find(h => h.nextDate) || state.hospital[0];
+  if (!latest || !latest.nextDate) {
+    box.innerHTML = `<div class="card-title"><span>🏥 다음 병원 & 예방접종</span></div><div class="list-sub">예정된 병원 방문일이 없습니다.</div>`;
+    return;
+  }
+  const diffDays = Math.floor((new Date(todayStr()) - new Date(latest.nextDate)) / 86400000);
+  let badge = `<span class="badge badge-blue">🔵 예정</span>`;
+  if (diffDays >= 30) badge = `<span class="badge badge-red">🔴 한 달 이상 지남</span>`;
+  else if (diffDays > 0) badge = `<span class="badge badge-orange">🟠 예정일 지남</span>`;
+  box.innerHTML = `
+    <div class="card-title"><span>🏥 다음 병원 & 예방접종</span>${badge}</div>
+    <div style="font-size:14px; font-weight:800;">${esc(latest.nextDate)}</div>
+    <div class="list-sub">접종 예정: ${esc(latest.vaccine || "기록 없음")}</div>`;
 }
 
 function openHospitalModal(editId = "") {
@@ -765,6 +594,104 @@ function deleteHospital(id) {
   saveState(); renderAll();
 }
 
+
+/* ==========================================================================
+   [10. 외출 캘린더 & 이번 주 가족 일정(+배라 혼자 시간 통합)]
+   ========================================================================== */
+function getCurrentMemberStatus() {
+  const now = new Date(), d = todayStr();
+  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const result = {};
+  MEMBERS.forEach(m => {
+    const active = state.schedules.find(s => s.date === d && s.who === m && s.start <= hhmm && hhmm <= s.end);
+    result[m] = active ? { out: true, returnTime: active.end, type: active.type } : { out: false };
+  });
+  return result;
+}
+
+function calcAloneOverlap(dateStr) {
+  const outByMember = {};
+  MEMBERS.forEach(m => { outByMember[m] = []; });
+  state.schedules.forEach(s => {
+    if (s.date !== dateStr || s.type === "withBaera") return;
+    const st = toMin(s.start), en = toMin(s.end);
+    if (en > st && outByMember[s.who]) outByMember[s.who].push([st, en]);
+  });
+  if (MEMBERS.some(m => outByMember[m].length === 0)) return [];
+  const intervals = [];
+  let startM = null;
+  for (let t = 0; t < 1440; t++) {
+    const allOut = MEMBERS.every(m => outByMember[m].some(([a, b]) => a <= t && t < b));
+    if (allOut && startM === null) startM = t;
+    else if (!allOut && startM !== null) { intervals.push([startM, t]); startM = null; }
+  }
+  if (startM !== null) intervals.push([startM, 1440]);
+  return intervals.map(([a, b]) => `${toHHMM(a)}~${toHHMM(b)}`);
+}
+
+function changeWeek(delta) {
+  weekOffset += delta;
+  renderWeeklyFamilySchedule();
+}
+function resetWeekToday() {
+  weekOffset = 0;
+  renderWeeklyFamilySchedule();
+}
+
+function renderWeeklyFamilySchedule() {
+  const box = document.getElementById("weeklyScheduleAndAlone");
+  const titleEl = document.getElementById("weekTitle");
+  if (!box || !titleEl) return;
+
+  const now = new Date();
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + weekOffset * 7);
+  const weekEnd = new Date(weekStart);
+  weekEnd.setDate(weekStart.getDate() + 6);
+
+  const labelPrefix = weekOffset === 0 ? "이번 주" : weekOffset === -1 ? "지난 주" : weekOffset === 1 ? "다음 주" : `${weekStart.getMonth() + 1}월`;
+  titleEl.textContent = `${labelPrefix} 가족 일정 (${weekStart.getMonth() + 1}/${weekStart.getDate()}~${weekEnd.getMonth() + 1}/${weekEnd.getDate()})`;
+
+  let html = `<div class="alone-week-grid">`;
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(weekStart);
+    d.setDate(weekStart.getDate() + i);
+    const ds = formatLocalDate(d);
+    const isToday = ds === todayStr();
+    const overlaps = calcAloneOverlap(ds);
+    const isWarn = overlaps.length > 0;
+    const dayItems = state.schedules
+      .filter(s => s.date === ds)
+      .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+
+    html += `
+      <div style="border:1px solid ${isToday ? "var(--tan)" : "var(--border)"}; border-radius:12px; padding:8px 10px; background:${isToday ? "var(--butter-soft)" : "#FFFCF6"};">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:${dayItems.length ? "6px" : "0"};">
+          <strong style="font-size:12px;">${isToday ? "오늘 · " : ""}${dayLabel(ds)}</strong>
+          <span style="font-size:11px; font-weight:800; color:${isWarn ? "var(--red)" : "var(--green)"};">
+            ${isWarn ? "⚠️ 혼자 " + overlaps.join(", ") : "✅ 안심"}
+          </span>
+        </div>
+        ${dayItems.length
+          ? dayItems.map(s => `
+              <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-top:1px dashed var(--border); font-size:12px;">
+                <div>
+                  <strong>${getSchIcon(s)} ${esc(s.who)}</strong>
+                  <span style="color:var(--brown-light); font-size:11px;">${esc(s.start)}~${esc(s.end)}</span>
+                  ${s.memo ? `<span style="margin-left:4px;">${esc(s.memo)}</span>` : ""}
+                </div>
+                <div class="item-actions">
+                  <button class="mini-btn" onclick="openScheduleModal('${esc(s.date)}','${esc(s.id)}')">수정</button>
+                  <button class="mini-btn del" onclick="deleteSchedule('${esc(s.id)}')">삭제</button>
+                </div>
+              </div>`).join("")
+          : `<div class="list-sub" style="margin-top:2px;">등록된 일정 없음</div>`
+        }
+      </div>`;
+  }
+  html += `</div>`;
+  box.innerHTML = html;
+}
+
 function changeCalMonth(delta) {
   calView = new Date(calView.getFullYear(), calView.getMonth() + delta, 1);
   renderCalendar();
@@ -777,13 +704,13 @@ function getSchIcon(s) {
 function renderCalendar() {
   const year = calView.getFullYear(), month = calView.getMonth();
   document.getElementById("calMonthTitle").textContent = `${year}년 ${month + 1}월`;
-  const dows = ["일","월","화","수","목","금","토"];
+  const dows = ["일", "월", "화", "수", "목", "금", "토"];
   const firstDay = new Date(year, month, 1).getDay();
   const lastDate = new Date(year, month + 1, 0).getDate();
   let html = dows.map(d => `<div class="cal-dow">${d}</div>`).join("");
   for (let i = 0; i < firstDay; i++) html += `<div class="cal-day empty"></div>`;
   for (let d = 1; d <= lastDate; d++) {
-    const ds = `${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+    const ds = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
     const items = state.schedules.filter(s => s.date === ds);
     const icons = items.slice(0, 3).map(getSchIcon).join("");
     html += `<div class="cal-day ${ds === todayStr() ? "today" : ""}" onclick="openScheduleModal('${ds}')">
@@ -793,27 +720,6 @@ function renderCalendar() {
     </div>`;
   }
   document.getElementById("monthGrid").innerHTML = html;
-
-  const now = new Date();
-  const weekStart = new Date(now); weekStart.setDate(now.getDate() - now.getDay());
-  const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
-  const ws = formatLocalDate(weekStart), we = formatLocalDate(weekEnd);
-  const weekItems = state.schedules.filter(s => s.date >= ws && s.date <= we).sort((a,b) => (a.date+a.start).localeCompare(b.date+b.start));
-  document.getElementById("weekList").innerHTML = weekItems.length
-    ? weekItems.map(s => `
-        <div class="list-item">
-          <div><strong>${getSchIcon(s)} ${esc(s.who)}</strong> ${esc(s.memo || "")}<div class="list-sub">${esc(s.date)} · ${esc(s.start)}~${esc(s.end)}</div></div>
-          <div class="item-actions">
-            <button class="mini-btn" onclick="openScheduleModal('${esc(s.date)}','${esc(s.id)}')">수정</button>
-            <button class="mini-btn del" onclick="deleteSchedule('${esc(s.id)}')">삭제</button>
-          </div>
-        </div>`).join("")
-    : `<div class="list-sub">이번 주 등록된 일정이 없습니다.</div>`;
-
-  const overlaps = calcAloneOverlap(todayStr());
-  document.getElementById("aloneWarningBox").innerHTML = overlaps.length
-    ? `<div class="badge badge-red" style="margin-top:8px;">⚠️ 오늘 배라 혼자 시간: ${overlaps.join(", ")}</div>`
-    : "";
 }
 
 function openScheduleModal(ds, editId = "") {
@@ -920,18 +826,57 @@ function deleteSchedule(id) {
   saveState(); renderAll();
 }
 
-function openRankingModal() {
-  const earned = [...MEMBERS].sort((a,b) => state.points[b].earned - state.points[a].earned);
-  const spent = [...MEMBERS].sort((a,b) => state.points[b].spent - state.points[a].spent);
-  document.getElementById("rankEarnedList").innerHTML = earned.map((m,i) => `<div class="list-item"><span>${i+1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].earned}P</strong></div>`).join("");
-  document.getElementById("rankSpentList").innerHTML = spent.map((m,i) => `<div class="list-item"><span>${i+1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].spent}P</strong></div>`).join("");
-  openModal("rankingModal");
+
+/* ==========================================================================
+   [11. 산책 GPS 측정 & 연속 산책 스트릭 & 위치 주소]
+   ========================================================================== */
+function renderWalkStreak() {
+  const box = document.getElementById("walkStreakBox");
+  const dateSet = new Set(state.walks.map(w => w.date));
+  let streak = 0;
+  const cur = new Date();
+  if (!dateSet.has(formatLocalDate(cur))) cur.setDate(cur.getDate() - 1);
+  while (dateSet.has(formatLocalDate(cur))) {
+    streak++;
+    cur.setDate(cur.getDate() - 1);
+  }
+
+  const now = new Date();
+  const weekStart = new Date(now);
+  weekStart.setDate(now.getDate() - 6);
+  const ws = formatLocalDate(weekStart);
+  const weekWalks = state.walks.filter(w => w.date >= ws);
+  const totalMin = weekWalks.reduce((a, b) => a + (Number(b.minutes) || 0), 0);
+  const totalKm = (weekWalks.reduce((a, b) => a + (Number(b.meters) || 0), 0) / 1000).toFixed(2);
+
+  box.innerHTML = `
+    <div class="summary-row">
+      <div class="summary-box"><div class="label">연속 산책</div><div class="val" style="color:var(--orange);">${streak}일 🔥</div></div>
+      <div class="summary-box"><div class="label">최근 7일 횟수</div><div class="val">${weekWalks.length}회</div></div>
+      <div class="summary-box"><div class="label">총 거리/시간</div><div class="val">${totalKm}km · ${totalMin}분</div></div>
+    </div>`;
+}
+
+function renderWalkSummaryInto(targetId) {
+  const box = document.getElementById(targetId);
+  const last = state.walks[0];
+  if (!last) {
+    box.innerHTML = `<div class="card-title"><span>🐾 최근 산책 요약</span></div><div class="list-sub">아직 산책 기록이 없습니다.</div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div class="card-title"><span>🐾 최근 산책 요약</span><span class="list-sub">${esc(last.date)} · ${esc(last.who)}</span></div>
+    <div class="summary-row">
+      <div class="summary-box"><div class="label">산책 시간</div><div class="val">${last.minutes}분</div></div>
+      <div class="summary-box"><div class="label">이동 거리</div><div class="val">${last.meters >= 1000 ? (last.meters / 1000).toFixed(2) + "km" : last.meters + "m"}</div></div>
+      <div class="summary-box"><div class="label">획득 점수</div><div class="val">+${last.points}P</div></div>
+    </div>`;
 }
 
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 6371000, toRad = x => x * Math.PI / 180;
   const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
-  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 async function fetchAddress(lat, lon) {
@@ -1016,6 +961,137 @@ function deleteWalk(id) {
   saveState(); renderAll();
 }
 
+
+/* ==========================================================================
+   [12. 전체 화면 렌더링 (renderAll)]
+   ========================================================================== */
+function renderAll() {
+  const r = state.rules || DEFAULT_RULES;
+  document.getElementById("userChip").textContent = currentUser ? `${MEMBER_ICONS[currentUser]} ${currentUser}` : "로그인";
+  const bal = currentUser ? getBalance(currentUser) : 0;
+  document.getElementById("calMyPoint").textContent = `${bal} P ▾`;
+  document.getElementById("walletMyPoint").textContent = `${bal} P ▾`;
+  document.getElementById("walkRuleText").textContent = `기본 ${r.walkBase}P + 1분당 ${r.walkPerMin}P + 100m당 ${r.walkPer100m}P`;
+  document.getElementById("schWithBaeraSub").textContent = `+${r.withBaeraBonus}점`;
+  document.getElementById("schPersonalSub").textContent = `-${r.personalCost}점`;
+
+  const targetW = (Number(state.targetWeight) > 0) ? Number(state.targetWeight) : DEFAULT_TARGET_WEIGHT;
+  const targetLabel = formatKg(targetW);
+  document.getElementById("targetWeightBadge").textContent = `목표 ${targetLabel}kg`;
+  const hasWeight = state.weight && state.weight.value > 0;
+  const currentW = hasWeight ? Number(state.weight.value) : 0;
+  document.getElementById("weightValue").textContent = hasWeight ? `${currentW.toFixed(2)} kg` : "- kg";
+  document.getElementById("weightDate").textContent = state.weight.date ? `최근 측정일: ${state.weight.date}` : "최근 측정일: 없음";
+  document.getElementById("weightAlert").innerHTML = !hasWeight
+    ? `<div class="list-sub">몸무게를 측정해 기록해 주세요. (현재 목표: ${targetLabel}kg)</div>`
+    : currentW > targetW
+      ? `<div class="badge badge-red">⚠️ 목표 체중(${targetLabel}kg) ${(currentW - targetW).toFixed(2)}kg 초과!</div>`
+      : `<div class="badge badge-green">✅ 목표 체중(${targetLabel}kg) 범위입니다. (${+(targetW - currentW).toFixed(2)}kg 여유)</div>`;
+
+  renderWeightChart(targetW);
+
+  document.getElementById("snackList").innerHTML = state.snacks.length
+    ? state.snacks.map(s => `
+        <div class="list-item">
+          <div><strong>${esc(s.name)}</strong><div class="list-sub">${esc(s.who)} · ${esc(s.time)}${s.memo ? " · " + esc(s.memo) : ""}</div></div>
+          <div class="item-actions">
+            <button class="mini-btn" onclick="openSnackModal('${esc(s.id)}')">수정</button>
+            <button class="mini-btn del" onclick="deleteSnack('${esc(s.id)}')">삭제</button>
+          </div>
+        </div>`).join("")
+    : `<div class="list-sub">기록된 간식이 없습니다.</div>`;
+
+  renderHospitalSummaryInto("hospitalNextCard");
+  document.getElementById("hospitalList").innerHTML = state.hospital.length
+    ? state.hospital.map(h => `
+        <div class="list-item" style="display:block;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong>${esc(h.date)}</strong>
+            <div class="item-actions">
+              <button class="mini-btn" onclick="openHospitalModal('${esc(h.id)}')">수정</button>
+              <button class="mini-btn del" onclick="deleteHospital('${esc(h.id)}')">삭제</button>
+            </div>
+          </div>
+          <div style="margin-top:4px;">${esc(h.note)}</div>
+          <div class="list-sub">다음 방문: ${esc(h.nextDate || "-")} · 접종: ${esc(h.vaccine || "없음")}</div>
+        </div>`).join("")
+    : `<div class="list-sub">기록된 진료 내역이 없습니다.</div>`;
+
+  const statuses = getCurrentMemberStatus();
+  const homeMembers = MEMBERS.filter(m => !statuses[m].out);
+  const withBaeraOut = MEMBERS.find(m => statuses[m].out && statuses[m].type === "withBaera");
+  const banner = document.getElementById("homeBanner");
+  const locRow = document.getElementById("homeLocRow");
+  const locPill = document.getElementById("homeLocationPill");
+  banner.className = "status-banner";
+  if (state.activeWalk) {
+    banner.classList.add("walk");
+    document.getElementById("homeBannerTitle").textContent = `지금 ${state.activeWalk.who}와 산책 중이에요!`;
+    document.getElementById("homeBannerSub").textContent = `GPS로 이동 거리를 측정하고 있어요.`;
+    locRow.style.display = "flex";
+    locPill.textContent = `📍 ${state.lastAddress || "현재 위치 확인 중..."}`;
+  } else if (withBaeraOut) {
+    banner.classList.add("walk");
+    document.getElementById("homeBannerTitle").textContent = `지금 ${withBaeraOut}와 외출 중이에요!`;
+    document.getElementById("homeBannerSub").textContent = `${statuses[withBaeraOut].returnTime} 귀가 예정`;
+    locRow.style.display = "flex";
+    locPill.textContent = `📍 ${state.lastAddress || "외출 위치 확인 중..."}`;
+  } else if (homeMembers.length > 0) {
+    banner.classList.add("safe");
+    document.getElementById("homeBannerTitle").textContent = `집에 ${homeMembers.join(", ")}와 함께 있어요!`;
+    document.getElementById("homeBannerSub").textContent = `(현재 배라는 혼자가 아니에요)`;
+    locRow.style.display = "none";
+  } else {
+    banner.classList.add("alone");
+    document.getElementById("homeBannerTitle").textContent = `혼자 집을 지키고 있어요`;
+    document.getElementById("homeBannerSub").textContent = `빨리 돌아와 주세요!`;
+    locRow.style.display = "none";
+  }
+
+  document.getElementById("familyGrid").innerHTML = MEMBERS.map(m => {
+    const st = statuses[m];
+    return `<div class="member-card">
+      <div class="member-icon">${MEMBER_ICONS[m]}</div>
+      <div>
+        <div class="member-name">${m}</div>
+        <div class="member-state ${st.out ? "out" : "home"}">${st.out ? "외출 중" : "재택"}</div>
+        ${st.out ? `<div class="member-return">${esc(st.returnTime)} 귀가 예정</div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  renderWalkSummaryInto("homeWalkSummary");
+  renderHospitalSummaryInto("homeHospitalCard");
+  renderWeeklyFamilySchedule();
+  renderCalendar();
+  renderWalkStreak();
+  renderWalkSummaryInto("walletWalkSummary");
+  renderPointsSection();
+
+  document.getElementById("walkHistory").innerHTML = state.walks.length
+    ? state.walks.map(w => `
+        <div class="list-item">
+          <div><strong>${esc(w.who)} · ${w.minutes}분 (${w.meters}m)</strong><div class="list-sub">${esc(w.date)} · +${w.points}P</div></div>
+          <button class="mini-btn del" onclick="deleteWalk('${esc(w.id)}')">삭제</button>
+        </div>`).join("")
+    : `<div class="list-sub">산책 기록이 없습니다.</div>`;
+
+  const wBtn = document.getElementById("walkToggleBtn");
+  if (state.activeWalk) {
+    wBtn.textContent = "🏁 산책 완료!";
+    wBtn.className = "btn btn-danger";
+    if (!walkTimerId) walkTimerId = setInterval(updateWalkUI, 1000);
+    updateWalkUI();
+  } else {
+    wBtn.textContent = "🐾 산책 가자!";
+    wBtn.className = "btn btn-primary";
+  }
+}
+
+
+/* ==========================================================================
+   [13. 앱 초기화 & 백그라운드 복원 & 자동 동기화]
+   ========================================================================== */
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && state.activeWalk) {
     if (!walkTimerId) walkTimerId = setInterval(updateWalkUI, 1000);
