@@ -3,8 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#FBF6EA" />
-  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="theme-color" content="#FAF3E6" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="배라 지킴이" />
@@ -15,48 +14,41 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="app">
-    <header>
+  <div class="app-shell">
+    <!-- 상단 헤더 -->
+    <header class="topbar">
       <div class="brand">🐾 배라 지킴이</div>
-      <div class="header-actions">
-        <button class="icon-btn" onclick="openSettingsModal()" title="규칙 및 보안 설정">⚙️</button>
-        <button class="icon-btn" id="syncBtn" onclick="syncFromCloud(true)">🔄 동기화</button>
-        <button class="user-chip" id="userChip" onclick="openLoginModal()">로그인</button>
+      <div class="topbar-actions">
+        <button class="chip-btn" onclick="openSettingsModal()" title="설정">⚙️</button>
+        <button class="chip-btn" id="syncBtn" onclick="syncFromCloud(true)">🔄 동기화</button>
+        <button class="chip-btn user-chip" id="userChip" onclick="openLoginModal()">로그인</button>
       </div>
     </header>
 
-    <main>
+    <main class="content">
       <!-- 1. 배라 상태 탭 -->
       <section class="tab-pane" id="tab-status">
         <div class="card">
           <div class="card-title">
             <span>⚖️ 배라 몸무게</span>
-            <span class="badge badge-blue" id="targetWeightBadge">목표 7.0kg</span>
+            <button class="mini-btn" id="targetWeightBadge" onclick="openTargetWeightModal()">목표 7.0kg</button>
           </div>
-          <div style="margin-bottom:10px;">
-            <div style="font-size:28px; font-weight:900;" id="weightValue">- kg</div>
-            <div class="list-sub" id="weightDate">최근 측정일: 없음</div>
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
+            <div>
+              <div id="weightValue" style="font-size:26px; font-weight:900;">- kg</div>
+              <div class="list-sub" id="weightDate">최근 측정일: 없음</div>
+            </div>
+            <button class="btn btn-primary btn-sm" style="width:auto;" onclick="openWeightModal()">+ 측정 기록</button>
           </div>
-          <div class="row-2" style="margin-bottom:10px;">
-            <button class="btn btn-secondary btn-sm" onclick="openTargetWeightModal()">🎯 목표 설정</button>
-            <button class="btn btn-primary btn-sm" onclick="openWeightModal()">⚖️ 몸무게 측정</button>
-          </div>
-          <div id="weightAlert"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title">
-            <span>📈 몸무게 변화 추세</span>
-            <span class="list-sub">최근 기록 기준</span>
-          </div>
+          <div id="weightAlert" style="margin-bottom:10px;"></div>
           <div id="weightChartBox"></div>
-          <div id="weightHistoryList" style="margin-top:10px;"></div>
+          <div id="weightHistoryList" style="margin-top:8px;"></div>
         </div>
 
         <div class="card">
           <div class="card-title">
-            <span>🦴 배라 간식 코너</span>
-            <button class="btn btn-secondary btn-inline" onclick="openSnackModal()">+ 간식 기록</button>
+            <span>🦴 배라 간식 기록</span>
+            <button class="mini-btn" onclick="openSnackModal()">+ 간식 추가</button>
           </div>
           <div id="snackList"></div>
         </div>
@@ -67,8 +59,8 @@
         <div class="card" id="hospitalNextCard"></div>
         <div class="card">
           <div class="card-title">
-            <span>🩺 지난 진료 기록</span>
-            <button class="btn btn-primary btn-inline" onclick="openHospitalModal()">+ 기록하기</button>
+            <span>📔 진료 및 접종 일기</span>
+            <button class="mini-btn" onclick="openHospitalModal()">+ 일기 작성</button>
           </div>
           <div id="hospitalList"></div>
         </div>
@@ -77,24 +69,19 @@
       <!-- 3. 홈 탭 -->
       <section class="tab-pane active" id="tab-home">
         <div class="status-banner safe" id="homeBanner">
-          <div class="baera-avatar">🐶</div>
-          <div class="status-text">
-            <h3 id="homeBannerTitle">배라 상태 확인 중...</h3>
-            <p id="homeBannerSub"></p>
-            <div class="loc-row" id="homeLocRow" style="display:none;">
-              <div class="loc-pill" id="homeLocationPill"></div>
-              <button class="mini-btn" onclick="updateCurrentLocation()">📍 갱신</button>
-            </div>
+          <div id="homeBannerTitle" style="font-size:16px; font-weight:900;">배라 상태를 불러오는 중...</div>
+          <div id="homeBannerSub" style="font-size:12px; opacity:0.9; margin-top:4px;"></div>
+          <div id="homeLocRow" style="display:none; margin-top:8px; align-items:center; justify-content:space-between; gap:6px;">
+            <span id="homeLocationPill" class="badge badge-blue" style="text-align:left;">📍 위치 확인 중...</span>
+            <button class="mini-btn" onclick="updateCurrentLocation()">위치 갱신</button>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-title"><span>🎯 클리커</span><span class="list-sub">칭찬 타이밍에 딱-깍!</span></div>
-          <button class="btn btn-clicker" onclick="playClicker()">🔊 딱-깍! (클리커)</button>
-        </div>
-
-        <div class="card">
-          <div class="card-title"><span>👨‍👩‍👧‍👦 가족 현재 상태</span><span class="list-sub">캘린더 자동 연동</span></div>
+          <div class="card-title">
+            <span>👨‍👩‍👧‍👦 우리 가족 현재 위치</span>
+            <button class="mini-btn" onclick="playClicker()">🔔 클리커</button>
+          </div>
           <div class="family-grid" id="familyGrid"></div>
         </div>
 
@@ -109,17 +96,17 @@
           <button class="badge-point" onclick="openRankingModal()" id="calMyPoint">0 P ▾</button>
         </div>
 
-       <div class="card">
-  <div class="cal-header">
-    <div class="cal-nav">
-      <button class="mini-btn" onclick="changeWeek(-1)">◀</button>
-      <strong id="weekTitle">이번 주 가족 일정</strong>
-      <button class="mini-btn" onclick="changeWeek(1)">▶</button>
-    </div>
-    <button class="mini-btn" onclick="resetWeekToday()">이번 주</button>
-  </div>
-  <div id="weeklyScheduleAndAlone"></div>
-</div>
+        <div class="card">
+          <div class="cal-header">
+            <div class="cal-nav">
+              <button class="mini-btn" onclick="changeWeek(-1)">◀</button>
+              <strong id="weekTitle">이번 주 가족 일정</strong>
+              <button class="mini-btn" onclick="changeWeek(1)">▶</button>
+            </div>
+            <button class="mini-btn" onclick="resetWeekToday()">이번 주</button>
+          </div>
+          <div id="weeklyScheduleAndAlone"></div>
+        </div>
 
         <div class="card">
           <div class="cal-header">
@@ -144,79 +131,66 @@
           <button class="badge-point" onclick="openRankingModal()" id="walletMyPoint">0 P ▾</button>
         </div>
 
-        <div class="wallet-subtabs">
-          <button class="subtab-btn active" id="subtabWalkBtn" onclick="switchWalletSubtab('walk')">🦮 산책 & 통계</button>
-          <button class="subtab-btn" id="subtabPointsBtn" onclick="switchWalletSubtab('points')">💸 포인트 내역·양도</button>
+        <div class="subtab-bar">
+          <button class="subtab-btn active" id="subtabWalkBtn" onclick="switchWalletSubtab('walk')">🐾 산책 측정·기록</button>
+          <button class="subtab-btn" id="subtabPointsBtn" onclick="switchWalletSubtab('points')">💰 포인트 내역·양도</button>
         </div>
 
         <div id="walletSubWalk">
           <div class="card">
-            <div class="card-title">
-              <span>🔥 연속 산책 스트릭 & 주간 통계</span>
+            <div class="card-title"><span>⏱️ 실시간 산책 측정</span></div>
+            <div class="summary-row" style="margin-bottom:8px;">
+              <div class="summary-box"><div class="label">시간</div><div class="val" id="walkTime">0분 0초</div></div>
+              <div class="summary-box"><div class="label">거리</div><div class="val" id="walkDist">0 m</div></div>
+              <div class="summary-box"><div class="label">예상 점수</div><div class="val" id="walkEstPts">0 P</div></div>
             </div>
-            <div id="walkStreakBox"></div>
-          </div>
-
-          <div class="card">
-            <div class="card-title">
-              <span>🦮 산책 측정기</span>
-              <span class="list-sub" id="walkRuleText">기본 30P + 1분당 1P + 100m당 1P</span>
-            </div>
-            <div class="walk-meter">
-              <div class="summary-box"><div class="label">경과 시간</div><div class="val" id="walkTime">0분 0초</div></div>
-              <div class="summary-box"><div class="label">이동 거리</div><div class="val" id="walkDist">0 m</div></div>
-              <div class="summary-box"><div class="label">예상 점수</div><div class="val" id="walkEstPts">30 P</div></div>
-            </div>
-            <div id="walkLocInfo" class="list-sub" style="margin-bottom:8px;"></div>
+            <div class="list-sub" id="walkRuleText" style="margin-bottom:4px;"></div>
+            <div class="list-sub" id="walkLocInfo" style="margin-bottom:10px;"></div>
             <button class="btn btn-primary" id="walkToggleBtn" onclick="toggleWalk()">🐾 산책 가자!</button>
           </div>
 
+          <div class="card" id="walkStreakBox"></div>
           <div class="card" id="walletWalkSummary"></div>
 
           <div class="card">
-            <div class="card-title"><span>📜 지난 산책 기록</span></div>
+            <div class="card-title"><span>📜 최근 산책 기록</span></div>
             <div id="walkHistory"></div>
           </div>
         </div>
 
         <div id="walletSubPoints" style="display:none;">
           <div class="card">
-            <div class="card-title"><span>🎁 가족에게 포인트 양도</span></div>
-            <div class="row-2">
-              <div class="field">
-                <label>받는 사람</label>
-                <select id="transferTo"></select>
-              </div>
-              <div class="field">
-                <label>양도 점수 (P)</label>
-                <input type="number" id="transferAmount" min="1" placeholder="예: 100" />
-              </div>
+            <div class="card-title"><span>💸 가족에게 포인트 양도</span></div>
+            <div class="form-row">
+              <label>받는 가족</label>
+              <select id="transferTo"></select>
             </div>
-            <div class="field">
+            <div class="form-row">
+              <label>양도 점수(P)</label>
+              <input type="number" id="transferAmount" placeholder="예: 100" />
+            </div>
+            <div class="form-row">
               <label>메모 (선택)</label>
-              <input type="text" id="transferMemo" placeholder="예: 산책 대타 고마워!" />
+              <input type="text" id="transferMemo" placeholder="예: 대신 산책 고마워!" />
             </div>
-            <button class="btn btn-primary btn-sm" onclick="transferPoints()">💸 포인트 보내기</button>
+            <button class="btn btn-primary btn-sm" onclick="transferPoints()">양도하기</button>
           </div>
 
           <div class="card">
-            <div class="card-title">
-              <span>🧾 포인트 변동 내역</span>
-              <span class="list-sub">최신순</span>
-            </div>
+            <div class="card-title"><span>📒 포인트 변동 내역</span></div>
             <div id="pointLogList"></div>
           </div>
         </div>
       </section>
     </main>
 
-    <!-- 하단 5개 탭 -->
+    <!-- 하단 내비게이션 -->
     <nav class="bottom-nav">
-      <button class="nav-btn" data-tab="status" onclick="switchTab('status')"><span class="ico">🩺</span><span>배라 상태</span></button>
-      <button class="nav-btn" data-tab="hospital" onclick="switchTab('hospital')"><span class="ico">📔</span><span>병원 일기</span></button>
-      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico">🏠</span><span>홈</span></button>
-      <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')"><span class="ico">📅</span><span>외출 캘린더</span></button>
-      <button class="nav-btn" data-tab="wallet" onclick="switchTab('wallet')"><span class="ico">👛</span><span>산책 지갑</span></button>
+      <button class="nav-btn" data-tab="status" onclick="switchTab('status')"><span>🩺</span>배라 상태</button>
+      <button class="nav-btn" data-tab="hospital" onclick="switchTab('hospital')"><span>📔</span>병원 일기</button>
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span>🏠</span>홈</button>
+      <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')"><span>📅</span>외출 캘린더</button>
+      <button class="nav-btn" data-tab="wallet" onclick="switchTab('wallet')"><span>👛</span>산책 지갑</button>
     </nav>
   </div>
 
@@ -224,95 +198,143 @@
   <div class="modal-backdrop" id="loginModal">
     <div class="modal">
       <h3>누구로 접속할까요?</h3>
-      <p class="list-sub">선택하면 다음부터는 바로 홈 화면으로 들어갑니다.</p>
-      <div class="login-grid">
-        <div class="login-card" onclick="selectUser('아빠')"><div class="big">👨</div>아빠</div>
-        <div class="login-card" onclick="selectUser('엄마')"><div class="big">👩</div>엄마</div>
-        <div class="login-card" onclick="selectUser('찬희')"><div class="big">🧑</div>찬희</div>
-        <div class="login-card" onclick="selectUser('찬영이')"><div class="big">👦</div>찬영이</div>
+      <div class="family-grid">
+        <button class="btn btn-secondary" onclick="selectUser('아빠')">👨 아빠</button>
+        <button class="btn btn-secondary" onclick="selectUser('엄마')">👩 엄마</button>
+        <button class="btn btn-secondary" onclick="selectUser('찬희')">🧑 찬희</button>
+        <button class="btn btn-secondary" onclick="selectUser('찬영이')">👦 찬영이</button>
       </div>
     </div>
   </div>
 
-  <!-- 가족 PIN 잠금 모달 -->
+  <!-- PIN 잠금 모달 -->
   <div class="modal-backdrop" id="pinModal">
     <div class="modal">
-      <h3>🔒 가족 PIN 확인</h3>
-      <p class="list-sub" style="margin:0 0 10px;">외부 접속 방지를 위해 설정된 PIN을 입력해 주세요.</p>
-      <div class="field"><input type="password" id="pinVerifyInput" inputmode="numeric" placeholder="PIN 번호 입력" /></div>
-      <button class="btn btn-primary" onclick="verifyFamilyPin()">확인</button>
+      <h3>🔒 가족 PIN 번호 입력</h3>
+      <div class="form-row">
+        <input type="password" id="pinVerifyInput" inputmode="numeric" placeholder="설정된 PIN 입력" />
+      </div>
+      <button class="btn btn-primary" onclick="verifyFamilyPin()">잠금 해제</button>
     </div>
   </div>
 
-  <!-- 설정 모달 -->
+  <!-- 설정 모달 (점수 규칙 + 목표 몸무게 + 자주 주는 간식 + PIN) -->
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal">
-      <h3>⚙️ 가족 규칙 & 보안 설정</h3>
-      <div class="row-2">
-        <div class="field"><label>산책 기본 점수 (P)</label><input type="number" id="ruleWalkBase" min="0" /></div>
-        <div class="field"><label>1분당 점수 (P)</label><input type="number" id="ruleWalkMin" min="0" /></div>
+      <h3>⚙️ 가족 규칙 및 설정</h3>
+      <div class="form-row">
+        <label>⚖️ 배라 목표 몸무게 (kg)</label>
+        <input type="number" step="0.1" id="ruleTargetWeight" placeholder="예: 7.0" />
       </div>
-      <div class="row-2">
-        <div class="field"><label>100m당 점수 (P)</label><input type="number" id="ruleWalk100m" min="0" /></div>
-        <div class="field"><label>배라 동반 보너스 (P)</label><input type="number" id="ruleWithBaera" min="0" /></div>
+
+      <div class="form-row">
+        <label>🦴 자주 주는 간식 관리</label>
+        <div style="display:flex; gap:6px;">
+          <input type="text" id="newFavSnackInput" placeholder="예: 닭가슴살 져키" />
+          <button class="btn btn-secondary btn-sm" style="width:auto; white-space:nowrap;" onclick="addFavoriteSnack()">추가</button>
+        </div>
+        <div id="favSnackManageList" class="chip-select-wrap" style="margin-top:8px;"></div>
       </div>
-      <div class="field"><label>개인 외출 기본 비용 (P, 14일 전 50% 감면 / 3일 이내 50% 할증)</label><input type="number" id="rulePersonalCost" min="0" /></div>
-      <div class="field"><label>가족 보안 PIN (선택, 비우면 잠금 해제)</label><input type="text" id="ruleFamilyPin" inputmode="numeric" placeholder="예: 1234" /></div>
-      <div class="row-2">
+
+      <hr class="modal-hr" />
+      <div class="form-row"><label>산책 기본 점수 (P)</label><input type="number" id="ruleWalkBase" /></div>
+      <div class="form-row"><label>산책 1분당 점수 (P)</label><input type="number" id="ruleWalkMin" /></div>
+      <div class="form-row"><label>산책 100m당 점수 (P)</label><input type="number" id="ruleWalk100m" /></div>
+      <div class="form-row"><label>배라 동반 외출 보너스 (P)</label><input type="number" id="ruleWithBaera" /></div>
+      <div class="form-row"><label>개인 외출 기본 차감 (P)</label><input type="number" id="rulePersonalCost" /></div>
+      <div class="form-row"><label>가족 PIN 잠금 (비우면 해제)</label><input type="text" id="ruleFamilyPin" inputmode="numeric" placeholder="예: 1234" /></div>
+      <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('settingsModal')">취소</button>
-        <button class="btn btn-primary" onclick="saveSettings()">설정 저장</button>
+        <button class="btn btn-primary" onclick="saveSettings()">저장</button>
       </div>
     </div>
   </div>
 
-  <!-- 목표 몸무게 설정 모달 -->
+  <!-- 목표 몸무게 빠른 설정 모달 -->
   <div class="modal-backdrop" id="targetWeightModal">
     <div class="modal">
-      <h3>🎯 목표 몸무게 설정</h3>
-      <div class="field"><label>배라 목표 몸무게 (kg)</label><input type="number" step="0.1" min="0.5" max="100" id="targetWeightInput" placeholder="예: 7.0" /></div>
-      <div class="row-2">
+      <h3>🎯 배라 목표 몸무게 설정</h3>
+      <div class="form-row">
+        <label>목표 몸무게 (kg)</label>
+        <input type="number" step="0.1" id="targetWeightInput" />
+      </div>
+      <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('targetWeightModal')">취소</button>
-        <button class="btn btn-primary" onclick="saveTargetWeight()">목표 저장</button>
+        <button class="btn btn-primary" onclick="saveTargetWeight()">저장</button>
       </div>
     </div>
   </div>
 
-  <!-- 몸무게 모달 -->
+  <!-- 몸무게 측정 모달 -->
   <div class="modal-backdrop" id="weightModal">
     <div class="modal">
       <h3>⚖️ 배라 몸무게 측정</h3>
-      <div class="field"><label>배라 포함 몸무게 (kg)</label><input type="number" step="0.01" id="wWith" placeholder="예: 68.50" /></div>
-      <div class="field"><label>배라 제외 몸무게 (kg)</label><input type="number" step="0.01" id="wWithout" placeholder="예: 62.00" /></div>
-      <div class="row-2">
+      <div class="form-row"><label>배라 안고 잰 무게 (kg)</label><input type="number" step="0.01" id="wWith" placeholder="예: 70.5" /></div>
+      <div class="form-row"><label>사람만 잰 무게 (kg)</label><input type="number" step="0.01" id="wWithout" placeholder="예: 63.8" /></div>
+      <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('weightModal')">취소</button>
-        <button class="btn btn-primary" onclick="saveWeight()">계산 및 저장</button>
+        <button class="btn btn-primary" onclick="saveWeight()">저장</button>
       </div>
     </div>
   </div>
 
-  <!-- 간식 모달 -->
+  <!-- 간식 기록 모달 (자주 주는 간식 버튼 + 개수 + 사유 선택) -->
   <div class="modal-backdrop" id="snackModal">
     <div class="modal">
       <h3 id="snackModalTitle">🦴 배라 간식 기록</h3>
       <input type="hidden" id="snackEditId" />
-      <div class="field"><label>간식 이름</label><input type="text" id="snackName" placeholder="예: 닭가슴살 져키 1개" /></div>
-      <div class="field"><label>메모 (선택)</label><input type="text" id="snackMemo" placeholder="예: 산책 보상" /></div>
-      <div class="row-2">
+
+      <div class="form-row">
+        <label>자주 주는 간식 선택 (설정에서 추가)</label>
+        <div id="favSnackQuickButtons" class="chip-select-wrap"></div>
+      </div>
+
+      <div class="form-row">
+        <label>간식 이름</label>
+        <input type="text" id="snackName" placeholder="버튼 선택 또는 직접 입력" />
+      </div>
+
+      <div class="form-row">
+        <label>개수</label>
+        <div class="chip-select-wrap" id="snackCountButtons" style="margin-bottom:6px;">
+          <button type="button" class="select-chip active" onclick="pickSnackCount(1)">1개</button>
+          <button type="button" class="select-chip" onclick="pickSnackCount(2)">2개</button>
+          <button type="button" class="select-chip" onclick="pickSnackCount(3)">3개</button>
+          <button type="button" class="select-chip" onclick="pickSnackCount(4)">4개</button>
+          <button type="button" class="select-chip" onclick="pickSnackCount(5)">5개</button>
+        </div>
+        <input type="number" id="snackCount" min="1" value="1" oninput="syncSnackCountChips()" />
+      </div>
+
+      <div class="form-row">
+        <label>사유</label>
+        <div class="chip-select-wrap" id="snackReasonButtons" style="margin-bottom:6px;">
+          <button type="button" class="select-chip" onclick="pickSnackReason('보상')">보상</button>
+          <button type="button" class="select-chip" onclick="pickSnackReason('산책 후')">산책 후</button>
+          <button type="button" class="select-chip" onclick="pickSnackReason('배변 성공')">배변 성공</button>
+          <button type="button" class="select-chip" onclick="pickSnackReason('양치 후')">양치 후</button>
+          <button type="button" class="select-chip" onclick="pickSnackReason('약 복용')">약 복용</button>
+          <button type="button" class="select-chip" onclick="pickSnackReason('그냥')">그냥</button>
+        </div>
+        <input type="text" id="snackMemo" placeholder="사유 선택 또는 직접 입력" />
+      </div>
+
+      <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('snackModal')">취소</button>
         <button class="btn btn-primary" onclick="saveSnack()">저장</button>
       </div>
     </div>
   </div>
 
-  <!-- 병원 기록 모달 -->
+  <!-- 병원 일기 모달 -->
   <div class="modal-backdrop" id="hospitalModal">
     <div class="modal">
       <h3 id="hospitalModalTitle">📔 병원 일기 기록</h3>
       <input type="hidden" id="hospitalEditId" />
-      <div class="field"><label>문진 내용</label><textarea id="hNote" rows="3" placeholder="증상, 진료 내용, 처방 등"></textarea></div>
-      <div class="field"><label>다음 병원 방문일</label><input type="date" id="hNextDate" /></div>
-      <div class="field"><label>맞아야 하는 예방 접종</label><input type="text" id="hVaccine" placeholder="예: 종합백신, 광견병" /></div>
-      <div class="row-2">
+      <div class="form-row"><label>진료/문진 내용</label><textarea id="hNote" rows="3" placeholder="증상, 처방 등"></textarea></div>
+      <div class="form-row"><label>다음 방문 예정일</label><input type="date" id="hNextDate" /></div>
+      <div class="form-row"><label>예방접종 항목</label><input type="text" id="hVaccine" placeholder="예: 심장사상충, 종합백신" /></div>
+      <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('hospitalModal')">취소</button>
         <button class="btn btn-primary" onclick="saveHospital()">저장</button>
       </div>
@@ -326,27 +348,18 @@
       <input type="hidden" id="schEditId" />
       <input type="hidden" id="schDate" />
       <input type="hidden" id="schType" value="routine" />
-      <div class="field">
-        <label>외출 성격</label>
-        <div class="type-btn-group">
-          <button type="button" class="type-btn active" data-type="routine" onclick="selectScheduleType('routine')">
-            <span class="t-ico">🏠</span><span>루틴</span><span class="t-sub">0점</span>
-          </button>
-          <button type="button" class="type-btn" data-type="withBaera" onclick="selectScheduleType('withBaera')">
-            <span class="t-ico">🐶</span><span>배라 동반</span><span class="t-sub" id="schWithBaeraSub">+50점</span>
-          </button>
-          <button type="button" class="type-btn" data-type="personal" onclick="selectScheduleType('personal')">
-            <span class="t-ico">✈️</span><span>개인 외출</span><span class="t-sub" id="schPersonalSub">-100점</span>
-          </button>
-        </div>
+      <div class="type-row">
+        <button class="type-btn active" data-type="routine" onclick="selectScheduleType('routine')">👤 루틴<br /><small>0점</small></button>
+        <button class="type-btn" data-type="withBaera" onclick="selectScheduleType('withBaera')">🐶 동반<br /><small id="schWithBaeraSub">+50점</small></button>
+        <button class="type-btn" data-type="personal" onclick="selectScheduleType('personal')">✈️ 개인<br /><small id="schPersonalSub">-100점</small></button>
       </div>
-      <div class="row-2">
-        <div class="field"><label>외출 시간</label><input type="time" id="schStart" value="14:00" /></div>
-        <div class="field"><label>귀가 시간</label><input type="time" id="schEnd" value="18:00" /></div>
+      <div class="list-sub" id="schPointPreview" style="margin-bottom:8px;"></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div class="form-row"><label>시작</label><input type="time" id="schStart" /></div>
+        <div class="form-row"><label>종료</label><input type="time" id="schEnd" /></div>
       </div>
-      <div class="field"><label>메모</label><input type="text" id="schMemo" placeholder="학원, 약속 등" /></div>
-      <div id="schPointPreview" class="list-sub" style="margin-bottom:10px; font-weight:700;"></div>
-      <div class="row-2">
+      <div class="form-row"><label>사유 / 메모</label><input type="text" id="schMemo" placeholder="예: 출근, 병원, 약속" /></div>
+      <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('scheduleModal')">취소</button>
         <button class="btn btn-primary" onclick="saveSchedule()">저장</button>
       </div>
@@ -356,22 +369,13 @@
   <!-- 랭킹 모달 -->
   <div class="modal-backdrop" id="rankingModal">
     <div class="modal">
-      <h3>🏆 가족 점수 랭킹</h3>
-      <div class="card" style="margin-bottom:10px;">
-        <div class="card-title"><span>누적 점수 랭킹 (획득)</span></div>
-        <div id="rankEarnedList"></div>
-      </div>
-      <div class="card" style="margin-bottom:12px;">
-        <div class="card-title"><span>사용 점수 랭킹 (소모)</span></div>
-        <div id="rankSpentList"></div>
-      </div>
-      <button class="btn btn-primary" onclick="closeModal('rankingModal')">닫기</button>
+      <h3>🏆 가족 포인트 랭킹</h3>
+      <div style="margin-bottom:10px;"><strong style="font-size:13px;">누적 적립 TOP</strong><div id="rankEarnedList"></div></div>
+      <div style="margin-bottom:12px;"><strong style="font-size:13px;">누적 사용 TOP</strong><div id="rankSpentList"></div></div>
+      <button class="btn btn-primary btn-sm" onclick="closeModal('rankingModal')">닫기</button>
     </div>
   </div>
 
-  <div class="toast" id="toast"></div>
-
-  <script src="app.js"></script>
   <!-- 날짜 세부창 팝업 모달 -->
   <div class="modal-backdrop" id="dayDetailModal">
     <div class="modal">
@@ -388,5 +392,8 @@
       </div>
     </div>
   </div>
+
+  <div class="toast" id="toast"></div>
+  <script src="app.js"></script>
 </body>
 </html>
