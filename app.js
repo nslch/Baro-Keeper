@@ -8,8 +8,26 @@ const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "�
 const USER_KEY = "BaroKeeperUser";
 const CACHE_KEY = "BaroKeeperCache_v4";
 const PIN_SESSION_KEY = "BaroKeeperPinOk";
-const BAERA_BIRTH_MONTH = 10; // 배라 생일: 10월 14일
-const BAERA_BIRTH_DAY = 14;
+// 가족 생일/생신 목록 (아빠는 음력 2월 9일 -> 양력 매핑표 사용)
+const DAD_LUNAR_2_9_SOLAR = {
+  2026: "2026-03-27",
+  2027: "2027-03-16",
+  2028: "2028-03-04",
+  2029: "2029-03-23",
+  2030: "2030-03-12",
+  2031: "2031-03-02",
+  2032: "2032-03-20",
+  2033: "2033-03-09",
+  2034: "2034-03-28",
+  2035: "2035-03-18"
+};
+const FAMILY_BIRTHDAYS = [
+  { name: "아빠 생신", month: 2, day: 9, isLunar: true, icon: "👨" },
+  { name: "엄마 생신", month: 6, day: 9, isLunar: false, icon: "👩" },
+  { name: "찬희 생일", month: 11, day: 30, isLunar: false, icon: "🧑" },
+  { name: "찬영이 생일", month: 11, day: 3, isLunar: false, icon: "👦" },
+  { name: "배라 생일", month: 10, day: 14, isLunar: false, icon: "🐶" }
+];
 const DEFAULT_TARGET_WEIGHT = 7.0;
 const DEFAULT_FAV_SNACKS = ["닭가슴살 져키", "덴탈껌", "고구마 큐브", "트릿"];
 const DEFAULT_RULES = {
@@ -258,22 +276,78 @@ function addEventLog(category, text) {
   if (state.eventLogs.length > 100) state.eventLogs = state.eventLogs.slice(0, 100);
 }
 
+// 다가오는 가족 생일/생신 목록 및 D-Day 계산
+function getUpcomingFamilyBirthdays() {
+  const now = new Date();
+  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  return FAMILY_BIRTHDAYS.map(b => {
+    let target;
+    let labelDate;
+    if (b.isLunar) {
+      const y = now.getFullYear();
+      const sThis = DAD_LUNAR_2_9_SOLAR[y];
+      const sNext = DAD_LUNAR_2_9_SOLAR[y + 1];
+      let dThis = sThis ? new Date(sThis + "T00:00:00") : new Date(y, b.month - 1, b.day);
+      if (dThis < todayMid) {
+        target = sNext ? new Date(sNext + "T00:00:00") : new Date(y + 1, b.month - 1, b.day);
+      } else {
+        target = dThis;
+      }
+      labelDate = `음력 ${b.month}/${b.day} (양력 ${target.getMonth() + 1}/${target.getDate()})`;
+    } else {
+      target = new Date(now.getFullYear(), b.month - 1, b.day);
+      if (target < todayMid) target.setFullYear(now.getFullYear() + 1);
+      labelDate = `${b.month}월 ${b.day}일`;
+    }
+    const dDay = Math.round((target - todayMid) / 86400000);
+    return { ...b, dDay, labelDate, targetStr: formatLocalDate(target) };
+  }).sort((a, b) => a.dDay - b.dDay);
+}
+
+// 한 달 전(30일), 일주일 전(7일), 하루 전(1일), 당일(0일) 팝업 알람 체크
+function checkBirthdayAlerts() {
+  const today = todayStr();
+  const storageKey = "BaroKeeperBdayAlertShown";
+  let shownMap = {};
+  try { shownMap = JSON.parse(localStorage.getItem(storageKey) || "{}"); } catch {}
+
+  const list = getUpcomingFamilyBirthdays();
+  const alerts = list.filter(b => b.dDay === 30 || b.dDay === 7 || b.dDay === 1 || b.dDay === 0);
+  if (!alerts.length) return;
+
+  const newAlerts = alerts.filter(b => !shownMap[`${today}_${b.name}_${b.dDay}`]);
+  if (!newAlerts.length) return;
+
+  const lines = newAlerts.map(b => {
+    const prefix = b.dDay === 0 ? "오늘 🎉" : b.dDay === 1 ? "하루 전 (내일)" : b.dDay === 7 ? "일주일 전" : "한 달 전";
+    return `• ${b.icon} ${b.name} — ${prefix} (${b.labelDate})`;
+  });
+
+  newAlerts.forEach(b => { shownMap[`${today}_${b.name}_${b.dDay}`] = true; });
+  localStorage.setItem(storageKey, JSON.stringify(shownMap));
+
+  alert(`🎂 가족 생일/생신 알람\n\n${lines.join("\n")}`);
+}
+
 function openEventsModal() {
   const impBox = document.getElementById("importantEventsBox");
   const listBox = document.getElementById("simpleEventsList");
-  const now = new Date();
-  const todayMid = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  let bday = new Date(now.getFullYear(), BAERA_BIRTH_MONTH - 1, BAERA_BIRTH_DAY);
-  if (bday < todayMid) bday.setFullYear(now.getFullYear() + 1);
-  const dDay = Math.round((bday - todayMid) / 86400000);
+  const bdays = getUpcomingFamilyBirthdays();
 
-  let impHtml = `
-    <div class="event-highlight">
-      <div style="display:flex; justify-content:space-between; align-items:center;">
-        <strong>🎂 배라 생일 (10월 14일)</strong>
-        <span class="badge ${dDay === 0 ? "badge-orange" : "badge-blue"}">${dDay === 0 ? "오늘 생일! 🎉" : `D-${dDay}`}</span>
-      </div>
-    </div>`;
+  let impHtml = bdays.map(b => {
+    const isSoon = b.dDay <= 7;
+    const isMonth = b.dDay === 30;
+    const badgeText = b.dDay === 0 ? "오늘! 🎉" : b.dDay === 1 ? "내일 (D-1)" : `D-${b.dDay}`;
+    const badgeCls = b.dDay === 0 || isSoon ? "badge-orange" : isMonth ? "badge-green" : "badge-blue";
+    return `
+      <div class="event-highlight">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>${b.icon} ${esc(b.name)} <span class="list-sub">(${esc(b.labelDate)})</span></strong>
+          <span class="badge ${badgeCls}">${badgeText}</span>
+        </div>
+      </div>`;
+  }).join("");
 
   const overlaps = calcAloneOverlap(todayStr());
   if (overlaps.length) {
@@ -1181,6 +1255,7 @@ if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=4");
 if (!currentUser) openLoginModal();
 renderAll();
 checkPinLock();
+checkBirthdayAlerts();
 if (state.activeWalk) { requestWakeLock(); startGpsWatch(); }
 syncFromCloud(false);
 setInterval(() => { if (!state.activeWalk) syncFromCloud(false); }, 15000);
