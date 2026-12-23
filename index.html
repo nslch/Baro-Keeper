@@ -1,0 +1,1236 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#FBF6EA" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="배라 지킴이" />
+  <title>배라 지킴이</title>
+  <link rel="icon" type="image/png" href="https://drive.google.com/thumbnail?id=1zxSPdb5k3MpawF4AFSpErvTER3pWXzRP&sz=w512" />
+  <link rel="apple-touch-icon" href="https://drive.google.com/thumbnail?id=1zxSPdb5k3MpawF4AFSpErvTER3pWXzRP&sz=w512" />
+  <style>
+    :root {
+      --bg: #FBF6EA;
+      --card: #FFFFFF;
+      --butter: #EBC473;
+      --butter-soft: #F7E8C3;
+      --brown: #4E3629;
+      --brown-light: #8C6D58;
+      --tan: #C59B67;
+      --peach: #E89B85;
+      --green: #69A87B;
+      --green-soft: #EAF5ED;
+      --blue: #4E8AD8;
+      --blue-soft: #EAF2FC;
+      --orange: #E58E35;
+      --orange-soft: #FDF2E6;
+      --red: #D9534F;
+      --red-soft: #FDECEA;
+      --border: #EDE0C8;
+      --shadow: 0 4px 14px rgba(78, 54, 41, 0.08);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      background: #EFE6D5;
+      color: var(--brown);
+      display: flex;
+      justify-content: center;
+      min-height: 100vh;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 430px;
+      min-height: 100vh;
+      background: var(--bg);
+      position: relative;
+      padding-bottom: 84px;
+      box-shadow: 0 0 24px rgba(78, 54, 41, 0.12);
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(251, 246, 234, 0.94);
+      backdrop-filter: blur(8px);
+      padding: 14px 16px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 800; color: var(--brown); }
+    .header-actions { display: flex; align-items: center; gap: 6px; }
+    .sync-btn {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--brown-light);
+      cursor: pointer;
+    }
+    .user-chip {
+      background: var(--butter-soft);
+      border: 1px solid var(--butter);
+      color: var(--brown);
+      padding: 5px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    main { padding: 14px 16px; }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 15px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+    .card-title {
+      font-size: 14px;
+      font-weight: 800;
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .status-banner {
+      border-radius: 18px;
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+    }
+    .status-banner.safe { background: var(--green-soft); border-color: #C7E3CE; }
+    .status-banner.alone { background: var(--orange-soft); border-color: #F3D1AE; }
+    .status-banner.walk { background: var(--blue-soft); border-color: #C6DCF7; }
+    .baera-avatar {
+      width: 60px;
+      height: 60px;
+      border-radius: 18px;
+      border: 2px solid var(--butter);
+      background: var(--butter-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      flex-shrink: 0;
+    }
+    .status-text h3 { margin: 0 0 4px; font-size: 15px; font-weight: 800; }
+    .status-text p { margin: 0; font-size: 12px; color: var(--brown-light); line-height: 1.4; }
+    .loc-pill {
+      margin-top: 6px;
+      display: inline-block;
+      background: rgba(255,255,255,0.85);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--brown);
+    }
+
+    .family-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+    .member-card {
+      border: 1px solid var(--border);
+      background: #FFFCF6;
+      border-radius: 14px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .member-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: var(--butter-soft);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      flex-shrink: 0;
+    }
+    .member-name { font-size: 13px; font-weight: 800; }
+    .member-state { font-size: 11px; font-weight: 700; margin-top: 2px; }
+    .member-state.home { color: var(--green); }
+    .member-state.out { color: var(--orange); }
+    .member-return { font-size: 10px; color: var(--brown-light); margin-top: 1px; }
+
+    .btn {
+      width: 100%;
+      border: none;
+      border-radius: 14px;
+      padding: 12px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-primary { background: var(--butter); color: var(--brown); box-shadow: 0 3px 0 #D0A653; }
+    .btn-clicker { background: var(--peach); color: #fff; box-shadow: 0 3px 0 #CE7C66; font-size: 16px; padding: 14px; }
+    .btn-secondary { background: var(--butter-soft); color: var(--brown); border: 1px solid var(--border); }
+    .btn-danger { background: var(--red-soft); color: var(--red); border: 1px solid #F5C6CB; }
+
+    .type-btn-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 7px;
+    }
+    .type-btn {
+      border: 2px solid var(--border);
+      background: #fff;
+      color: var(--brown-light);
+      border-radius: 12px;
+      padding: 10px 4px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.12s ease;
+    }
+    .type-btn .t-ico { font-size: 18px; }
+    .type-btn .t-sub { font-size: 10px; font-weight: 700; opacity: 0.85; }
+    .type-btn.active {
+      border-color: var(--tan);
+      background: var(--butter-soft);
+      color: var(--brown);
+      box-shadow: 0 2px 0 var(--tan);
+    }
+
+    .summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+    .summary-box { background: #FFFCF6; border: 1px solid var(--border); border-radius: 12px; padding: 9px 6px; }
+    .summary-box .label { font-size: 11px; color: var(--brown-light); }
+    .summary-box .val { font-size: 14px; font-weight: 800; margin-top: 2px; }
+
+    .badge { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; }
+    .badge-blue { background: var(--blue-soft); color: var(--blue); }
+    .badge-orange { background: var(--orange-soft); color: var(--orange); }
+    .badge-red { background: var(--red-soft); color: var(--red); }
+    .badge-green { background: var(--green-soft); color: var(--green); }
+    .badge-point {
+      background: var(--butter-soft);
+      border: 1px solid var(--butter);
+      color: var(--brown);
+      padding: 7px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .top-point-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+    }
+
+    .list-item {
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+    }
+    .list-item:last-child { border-bottom: none; padding-bottom: 0; }
+    .list-sub { font-size: 11px; color: var(--brown-light); margin-top: 2px; }
+
+    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .cal-dow { font-size: 11px; color: var(--brown-light); font-weight: 700; padding-bottom: 4px; }
+    .cal-day {
+      min-height: 56px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #FFFCF6;
+      padding: 3px 2px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .cal-day.today { border: 2px solid var(--tan); background: var(--butter-soft); }
+    .cal-day.empty { border: none; background: transparent; cursor: default; }
+    .cal-num { font-size: 11px; font-weight: 700; }
+    .cal-icons { font-size: 11px; line-height: 1.1; min-height: 13px; }
+    .cal-count { font-size: 9px; font-weight: 800; color: var(--brown); background: var(--butter); border-radius: 999px; padding: 0 4px; }
+
+    .walk-meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; text-align: center; }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 430px;
+      background: #FFFDF8;
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px 4px 10px;
+      z-index: 30;
+    }
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: var(--brown-light);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 6px 2px;
+      border-radius: 14px;
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.15s ease;
+    }
+    .nav-btn .ico { font-size: 19px; transition: transform 0.15s ease; }
+    .nav-btn.active { background: var(--butter-soft); color: var(--brown); font-weight: 900; }
+    .nav-btn.active::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      width: 24px;
+      height: 3px;
+      border-radius: 99px;
+      background: var(--tan);
+    }
+    .nav-btn.active .ico { transform: scale(1.18); }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(45, 31, 22, 0.5);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 390px;
+      max-height: 88vh;
+      overflow-y: auto;
+      background: var(--bg);
+      border-radius: 22px;
+      padding: 18px;
+      border: 2px solid var(--butter);
+      box-shadow: 0 12px 30px rgba(0,0,0,0.2);
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 16px; }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: var(--brown-light); }
+    .field input, .field textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 9px 11px;
+      font-size: 13px;
+      background: #fff;
+      color: var(--brown);
+      font-family: inherit;
+    }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .login-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .login-card {
+      background: #fff;
+      border: 2px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 10px;
+      text-align: center;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .login-card:hover { border-color: var(--butter); background: var(--butter-soft); }
+    .login-card .big { font-size: 32px; margin-bottom: 6px; }
+
+    .toast {
+      position: fixed;
+      bottom: 86px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--brown);
+      color: #fff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      z-index: 60;
+      display: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand">🐾 배라 지킴이</div>
+      <div class="header-actions">
+        <button class="sync-btn" id="syncBtn" onclick="syncFromCloud(true)">🔄 동기화</button>
+        <button class="user-chip" id="userChip" onclick="openLoginModal()">로그인</button>
+      </div>
+    </header>
+
+    <main>
+      <!-- 1. 배라 상태 탭 -->
+      <section class="tab-pane" id="tab-status">
+        <div class="card">
+          <div class="card-title">
+            <span>⚖️ 배라 몸무게</span>
+            <span class="badge badge-blue">표준 최대 5.0kg</span>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:10px;">
+            <div>
+              <div style="font-size:28px; font-weight:900;" id="weightValue">- kg</div>
+              <div class="list-sub" id="weightDate">최근 측정일: 없음</div>
+            </div>
+            <button class="btn btn-primary" style="width:auto; padding:10px 14px;" onclick="openWeightModal()">몸무게 측정</button>
+          </div>
+          <div id="weightAlert"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>🦴 배라 간식 코너</span>
+            <button class="btn btn-secondary" style="width:auto; padding:6px 10px; font-size:12px;" onclick="openSnackModal()">+ 간식 기록</button>
+          </div>
+          <div id="snackList"></div>
+        </div>
+      </section>
+
+      <!-- 2. 병원 일기 탭 -->
+      <section class="tab-pane" id="tab-hospital">
+        <div class="card" id="hospitalNextCard"></div>
+        <div class="card">
+          <div class="card-title">
+            <span>🩺 지난 진료 기록</span>
+            <button class="btn btn-primary" style="width:auto; padding:7px 12px; font-size:12px;" onclick="openHospitalModal()">+ 기록하기</button>
+          </div>
+          <div id="hospitalList"></div>
+        </div>
+      </section>
+
+      <!-- 3. 홈 탭 -->
+      <section class="tab-pane active" id="tab-home">
+        <div class="status-banner safe" id="homeBanner">
+          <div class="baera-avatar">🐶</div>
+          <div class="status-text">
+            <h3 id="homeBannerTitle">배라 상태 확인 중...</h3>
+            <p id="homeBannerSub"></p>
+            <div class="loc-pill" id="homeLocationPill" style="display:none;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>🎯 클리커</span><span class="list-sub">칭찬 타이밍에 딸깍!</span></div>
+          <button class="btn btn-clicker" onclick="playClicker()">🔊 딸깍! (클리커)</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>👨‍👩‍👧‍👦 가족 현재 상태</span><span class="list-sub">캘린더 자동 연동</span></div>
+          <div class="family-grid" id="familyGrid"></div>
+        </div>
+
+        <div class="card" id="homeWalkSummary"></div>
+        <div class="card" id="homeHospitalCard"></div>
+      </section>
+
+      <!-- 4. 외출 캘린더 탭 -->
+      <section class="tab-pane" id="tab-calendar">
+        <div class="top-point-bar">
+          <span style="font-size:13px; font-weight:800;">내 보유 점수</span>
+          <button class="badge-point" onclick="openRankingModal()" id="calMyPoint">0 P ▾</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title"><span>📅 이번 주 일정</span><span class="list-sub">배라 혼자 시간 자동 체크</span></div>
+          <div id="weekList"></div>
+          <div id="aloneWarningBox"></div>
+        </div>
+
+        <div class="card">
+          <div class="cal-header">
+            <strong id="calMonthTitle"></strong>
+            <span class="list-sub">날짜를 눌러 일정 추가</span>
+          </div>
+          <div class="cal-grid" id="monthGrid"></div>
+          <div style="margin-top:8px; font-size:10px; color:var(--brown-light);">
+            아이콘: 👨아빠 👩엄마 🧑찬희 👦찬영이 (루틴) · 🐶배라 동반 · ✈️개인 외출
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. 산책 지갑 탭 -->
+      <section class="tab-pane" id="tab-wallet">
+        <div class="top-point-bar">
+          <span style="font-size:13px; font-weight:800;">내 보유 점수</span>
+          <button class="badge-point" onclick="openRankingModal()" id="walletMyPoint">0 P ▾</button>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <span>🦮 산책 측정기</span>
+            <span class="list-sub">기본 30P + 1분당 1P + 100m당 1P</span>
+          </div>
+          <div class="walk-meter">
+            <div class="summary-box"><div class="label">경과 시간</div><div class="val" id="walkTime">0분 0초</div></div>
+            <div class="summary-box"><div class="label">이동 거리</div><div class="val" id="walkDist">0 m</div></div>
+            <div class="summary-box"><div class="label">예상 점수</div><div class="val" id="walkEstPts">30 P</div></div>
+          </div>
+          <div id="walkLocInfo" class="list-sub" style="margin-bottom:8px;"></div>
+          <button class="btn btn-primary" id="walkToggleBtn" onclick="toggleWalk()">🐾 산책 가자!</button>
+        </div>
+
+        <div class="card" id="walletWalkSummary"></div>
+
+        <div class="card">
+          <div class="card-title"><span>📜 지난 산책 기록</span></div>
+          <div id="walkHistory"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 하단 5개 탭 -->
+    <nav class="bottom-nav">
+      <button class="nav-btn" data-tab="status" onclick="switchTab('status')"><span class="ico">🩺</span><span>배라 상태</span></button>
+      <button class="nav-btn" data-tab="hospital" onclick="switchTab('hospital')"><span class="ico">📔</span><span>병원 일기</span></button>
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span class="ico">🏠</span><span>홈</span></button>
+      <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')"><span class="ico">📅</span><span>외출 캘린더</span></button>
+      <button class="nav-btn" data-tab="wallet" onclick="switchTab('wallet')"><span class="ico">👛</span><span>산책 지갑</span></button>
+    </nav>
+  </div>
+
+  <!-- 로그인 모달 -->
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal">
+      <h3>누구로 접속할까요?</h3>
+      <p class="list-sub">선택하면 다음부터는 바로 홈 화면으로 들어갑니다.</p>
+      <div class="login-grid">
+        <div class="login-card" onclick="selectUser('아빠')"><div class="big">👨</div>아빠</div>
+        <div class="login-card" onclick="selectUser('엄마')"><div class="big">👩</div>엄마</div>
+        <div class="login-card" onclick="selectUser('찬희')"><div class="big">🧑</div>찬희</div>
+        <div class="login-card" onclick="selectUser('찬영이')"><div class="big">👦</div>찬영이</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 몸무게 모달 -->
+  <div class="modal-backdrop" id="weightModal">
+    <div class="modal">
+      <h3>⚖️ 배라 몸무게 측정</h3>
+      <div class="field"><label>배라 포함 몸무게 (kg)</label><input type="number" step="0.01" id="wWith" placeholder="예: 67.20" /></div>
+      <div class="field"><label>배라 제외 몸무게 (kg)</label><input type="number" step="0.01" id="wWithout" placeholder="예: 62.00" /></div>
+      <div class="row-2">
+        <button class="btn btn-secondary" onclick="closeModal('weightModal')">취소</button>
+        <button class="btn btn-primary" onclick="saveWeight()">계산 및 저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 간식 모달 -->
+  <div class="modal-backdrop" id="snackModal">
+    <div class="modal">
+      <h3>🦴 배라 간식 기록</h3>
+      <div class="field"><label>간식 이름</label><input type="text" id="snackName" placeholder="예: 닭가슴살 져키 1개" /></div>
+      <div class="field"><label>메모 (선택)</label><input type="text" id="snackMemo" placeholder="예: 산책 보상" /></div>
+      <div class="row-2">
+        <button class="btn btn-secondary" onclick="closeModal('snackModal')">취소</button>
+        <button class="btn btn-primary" onclick="saveSnack()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 병원 기록 모달 -->
+  <div class="modal-backdrop" id="hospitalModal">
+    <div class="modal">
+      <h3>📔 병원 일기 기록</h3>
+      <div class="field"><label>문진 내용</label><textarea id="hNote" rows="3" placeholder="증상, 진료 내용, 처방 등"></textarea></div>
+      <div class="field"><label>다음 병원 방문일</label><input type="date" id="hNextDate" /></div>
+      <div class="field"><label>맞아야 하는 예방 접종</label><input type="text" id="hVaccine" placeholder="예: 종합백신, 광견병" /></div>
+      <div class="row-2">
+        <button class="btn btn-secondary" onclick="closeModal('hospitalModal')">취소</button>
+        <button class="btn btn-primary" onclick="saveHospital()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 일정 추가 모달 (버튼형) -->
+  <div class="modal-backdrop" id="scheduleModal">
+    <div class="modal">
+      <h3 id="scheduleModalTitle">일정 추가</h3>
+      <input type="hidden" id="schDate" />
+      <input type="hidden" id="schType" value="routine" />
+      <div class="field">
+        <label>외출 성격</label>
+        <div class="type-btn-group">
+          <button type="button" class="type-btn active" data-type="routine" onclick="selectScheduleType('routine')">
+            <span class="t-ico">🏠</span>
+            <span>루틴</span>
+            <span class="t-sub">0점</span>
+          </button>
+          <button type="button" class="type-btn" data-type="withBaera" onclick="selectScheduleType('withBaera')">
+            <span class="t-ico">🐶</span>
+            <span>배라 동반</span>
+            <span class="t-sub">+50점</span>
+          </button>
+          <button type="button" class="type-btn" data-type="personal" onclick="selectScheduleType('personal')">
+            <span class="t-ico">✈️</span>
+            <span>개인 외출</span>
+            <span class="t-sub">-100점</span>
+          </button>
+        </div>
+      </div>
+      <div class="row-2">
+        <div class="field"><label>외출 시간</label><input type="time" id="schStart" value="14:00" /></div>
+        <div class="field"><label>귀가 시간</label><input type="time" id="schEnd" value="18:00" /></div>
+      </div>
+      <div class="field"><label>메모</label><input type="text" id="schMemo" placeholder="학원, 약속 등" /></div>
+      <div id="schPointPreview" class="list-sub" style="margin-bottom:10px; font-weight:700;"></div>
+      <div class="row-2">
+        <button class="btn btn-secondary" onclick="closeModal('scheduleModal')">취소</button>
+        <button class="btn btn-primary" onclick="saveSchedule()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 랭킹 모달 -->
+  <div class="modal-backdrop" id="rankingModal">
+    <div class="modal">
+      <h3>🏆 가족 점수 랭킹</h3>
+      <div class="card" style="margin-bottom:10px;">
+        <div class="card-title"><span>누적 점수 랭킹 (획득)</span></div>
+        <div id="rankEarnedList"></div>
+      </div>
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-title"><span>사용 점수 랭킹 (소모)</span></div>
+        <div id="rankSpentList"></div>
+      </div>
+      <button class="btn btn-primary" onclick="closeModal('rankingModal')">닫기</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    // ★ Apps Script [배포] → [배포 관리]의 웹 앱 URL을 아래 따옴표 안에 붙여넣으세요!
+    const API_URL = "https://script.google.com/macros/s/AKfycbw1ySt9GCP5f7zO81kGQOYO3QSWwHmAIxzqwMvPD96KVRA3eplXrCU-YyNXXAUKJ_M/exec";
+
+    const MEMBERS = ["아빠", "엄마", "찬희", "찬영이"];
+    const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "찬영이": "👦" };
+    const USER_KEY = "BaroKeeperUser";
+    const CACHE_KEY = "BaroKeeperCache_v3";
+    const hasApi = API_URL && API_URL.startsWith("https://script.google.com/");
+
+    const formatLocalDate = (dateObj) => {
+      const y = dateObj.getFullYear();
+      const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+      const d = String(dateObj.getDate()).padStart(2, "0");
+      return `${y}-${m}-${d}`;
+    };
+    const todayStr = () => formatLocalDate(new Date());
+
+    const defaultSharedState = {
+      points: {
+        "아빠": { earned: 1000, spent: 0 },
+        "엄마": { earned: 1000, spent: 0 },
+        "찬희": { earned: 1000, spent: 0 },
+        "찬영이": { earned: 1000, spent: 0 }
+      },
+      weight: { value: 0, date: "" },
+      snacks: [],
+      hospital: [],
+      schedules: [],
+      walks: [],
+      activeWalk: null,
+      lastAddress: ""
+    };
+
+    let currentUser = localStorage.getItem(USER_KEY) || null;
+    let state = loadCache();
+    let walkTimerId = null;
+    let watchId = null;
+    let lastPos = null;
+    let audioCtx = null;
+    let isSaving = false;
+    let lastSaveTs = 0;
+
+    function mergeState(rawObj) {
+      const base = structuredClone(defaultSharedState);
+      if (!rawObj || typeof rawObj !== "object") return base;
+      const merged = { ...base, ...rawObj };
+      merged.points = { ...base.points, ...(rawObj.points || {}) };
+      MEMBERS.forEach(m => {
+        if (!merged.points[m]) merged.points[m] = { earned: 1000, spent: 0 };
+      });
+      merged.weight = { ...base.weight, ...(rawObj.weight || {}) };
+      return merged;
+    }
+
+    function loadCache() {
+      try {
+        const raw = localStorage.getItem(CACHE_KEY);
+        if (!raw) return structuredClone(defaultSharedState);
+        return mergeState(JSON.parse(raw));
+      } catch {
+        return structuredClone(defaultSharedState);
+      }
+    }
+
+    function saveState() {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(state));
+      if (!hasApi) {
+        toast("API_URL을 입력하면 구글 시트와 동기화됩니다.");
+        return;
+      }
+      isSaving = true;
+      lastSaveTs = Date.now();
+      const btn = document.getElementById("syncBtn");
+      btn.textContent = "⏳ 저장 중";
+
+      fetch(API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(state)
+      })
+        .then(res => res.text())
+        .then(text => {
+          try {
+            const parsed = JSON.parse(text);
+            if (parsed && parsed.ok === false) throw new Error(parsed.error || "저장 오류");
+          } catch {}
+          btn.textContent = "🔄 동기화";
+        })
+        .catch(() => {
+          btn.textContent = "⚠️ 실패";
+          toast("구글 시트 저장에 실패했어요.");
+        })
+        .finally(() => {
+          isSaving = false;
+        });
+    }
+
+    function syncFromCloud(showMsg = false) {
+      if (!hasApi) {
+        if (showMsg) toast("코드 상단의 API_URL을 먼저 설정해 주세요.");
+        return;
+      }
+      if (isSaving) return;
+      const reqTs = Date.now();
+      const btn = document.getElementById("syncBtn");
+      btn.textContent = "⏳ 확인 중";
+
+      fetch(`${API_URL}?action=get&t=${reqTs}`, { method: "GET", cache: "no-store" })
+        .then(res => res.json())
+        .then(resJson => {
+          if (reqTs < lastSaveTs || isSaving) return;
+          btn.textContent = "🔄 동기화";
+          const remote = resJson && resJson.data !== undefined ? resJson.data : resJson;
+          if (remote && resJson.ok !== false) {
+            state = mergeState(remote);
+            localStorage.setItem(CACHE_KEY, JSON.stringify(state));
+            renderAll();
+            if (showMsg) toast("최신 가족 데이터로 동기화 완료!");
+          } else if (resJson && resJson.ok === false) {
+            toast("동기화 오류: " + (resJson.error || "확인 필요"));
+          }
+        })
+        .catch(() => {
+          btn.textContent = "⚠️ 실패";
+          if (showMsg) toast("네트워크 또는 Apps Script 권한('모든 사용자')을 확인해 주세요.");
+        });
+    }
+
+    function toast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.style.display = "block";
+      setTimeout(() => { el.style.display = "none"; }, 2200);
+    }
+
+    function getBalance(user) {
+      const p = state.points[user] || { earned: 0, spent: 0 };
+      return p.earned - p.spent;
+    }
+
+    function openModal(id) { document.getElementById(id).classList.add("open"); }
+    function closeModal(id) { document.getElementById(id).classList.remove("open"); }
+    function openLoginModal() { openModal("loginModal"); }
+    function selectUser(name) {
+      currentUser = name;
+      localStorage.setItem(USER_KEY, name);
+      closeModal("loginModal");
+      renderAll();
+      toast(`${name}님으로 접속했어요!`);
+    }
+
+    // 아날로그 금속 훈련용 클리커 ('딱-깍!' 이중 탄성음 + 하우징 공명)
+    function triggerAnalogClick(ctx, startTime, freq, volume) {
+      const duration = 0.022;
+      const sampleRate = ctx.sampleRate;
+      const buffer = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        const decay = Math.exp(-i / (sampleRate * 0.0024));
+        data[i] = (Math.random() * 2 - 1) * decay;
+      }
+
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(freq, startTime);
+      bp.Q.setValueAtTime(3.2, startTime);
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.95 * volume, startTime);
+      nGain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+      noise.connect(bp);
+      bp.connect(nGain);
+      nGain.connect(ctx.destination);
+      noise.start(startTime);
+      noise.stop(startTime + duration);
+
+      const ping = ctx.createOscillator();
+      const pGain = ctx.createGain();
+      ping.type = "triangle";
+      ping.frequency.setValueAtTime(freq * 0.72, startTime);
+      ping.frequency.exponentialRampToValueAtTime(freq * 0.34, startTime + 0.011);
+      pGain.gain.setValueAtTime(0.28 * volume, startTime);
+      pGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.012);
+      ping.connect(pGain);
+      pGain.connect(ctx.destination);
+      ping.start(startTime);
+      ping.stop(startTime + 0.013);
+
+      const body = ctx.createOscillator();
+      const bGain = ctx.createGain();
+      body.type = "sine";
+      body.frequency.setValueAtTime(1050, startTime);
+      body.frequency.exponentialRampToValueAtTime(480, startTime + 0.008);
+      bGain.gain.setValueAtTime(0.24 * volume, startTime);
+      bGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.009);
+      body.connect(bGain);
+      bGain.connect(ctx.destination);
+      body.start(startTime);
+      body.stop(startTime + 0.01);
+    }
+
+    function playClicker() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const now = audioCtx.currentTime;
+        triggerAnalogClick(audioCtx, now, 3200, 1.0);
+        triggerAnalogClick(audioCtx, now + 0.058, 4100, 0.78);
+      } catch {}
+      toast("딱-깍! 잘했어요 배라 🐶");
+    }
+
+    function switchTab(tab) {
+      document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
+      document.getElementById("tab-" + tab).classList.add("active");
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    }
+
+    function getCurrentMemberStatus() {
+      const now = new Date();
+      const d = todayStr();
+      const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const result = {};
+      MEMBERS.forEach(m => {
+        const active = state.schedules.find(s => s.date === d && s.who === m && s.start <= hhmm && hhmm <= s.end);
+        result[m] = active ? { out: true, returnTime: active.end, type: active.type } : { out: false };
+      });
+      return result;
+    }
+
+    function renderHospitalSummaryInto(targetId) {
+      const box = document.getElementById(targetId);
+      const latest = state.hospital.find(h => h.nextDate) || state.hospital[0];
+      if (!latest || !latest.nextDate) {
+        box.innerHTML = `<div class="card-title"><span>🏥 다음 병원 & 예방접종</span></div><div class="list-sub">예정된 병원 방문일이 없습니다.</div>`;
+        return;
+      }
+      const today = new Date(todayStr());
+      const next = new Date(latest.nextDate);
+      const diffDays = Math.floor((today - next) / 86400000);
+      let badge = `<span class="badge badge-blue">🔵 예정</span>`;
+      if (diffDays >= 30) badge = `<span class="badge badge-red">🔴 한 달 이상 지남</span>`;
+      else if (diffDays > 0) badge = `<span class="badge badge-orange">🟠 예정일 지남</span>`;
+
+      box.innerHTML = `
+        <div class="card-title"><span>🏥 다음 병원 & 예방접종</span>${badge}</div>
+        <div style="font-size:14px; font-weight:800;">${latest.nextDate}</div>
+        <div class="list-sub">접종 예정: ${latest.vaccine || "기록 없음"}</div>
+      `;
+    }
+
+    function renderWalkSummaryInto(targetId) {
+      const box = document.getElementById(targetId);
+      const last = state.walks[0];
+      if (!last) {
+        box.innerHTML = `<div class="card-title"><span>🐾 최근 산책 요약</span></div><div class="list-sub">아직 산책 기록이 없습니다.</div>`;
+        return;
+      }
+      box.innerHTML = `
+        <div class="card-title"><span>🐾 최근 산책 요약</span><span class="list-sub">${last.date} · ${last.who}</span></div>
+        <div class="summary-row">
+          <div class="summary-box"><div class="label">산책 시간</div><div class="val">${last.minutes}분</div></div>
+          <div class="summary-box"><div class="label">이동 거리</div><div class="val">${last.meters >= 1000 ? (last.meters/1000).toFixed(2) + "km" : last.meters + "m"}</div></div>
+          <div class="summary-box"><div class="label">획득 점수</div><div class="val">+${last.points}P</div></div>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      document.getElementById("userChip").textContent = currentUser ? `${MEMBER_ICONS[currentUser]} ${currentUser}` : "로그인";
+      const bal = currentUser ? getBalance(currentUser) : 0;
+      document.getElementById("calMyPoint").textContent = `${bal} P ▾`;
+      document.getElementById("walletMyPoint").textContent = `${bal} P ▾`;
+
+      const hasWeight = state.weight && state.weight.value > 0;
+      document.getElementById("weightValue").textContent = hasWeight ? `${Number(state.weight.value).toFixed(2)} kg` : "- kg";
+      document.getElementById("weightDate").textContent = state.weight.date ? `최근 측정일: ${state.weight.date}` : "최근 측정일: 없음";
+      document.getElementById("weightAlert").innerHTML = !hasWeight
+        ? `<div class="list-sub">몸무게를 측정해 기록해 주세요.</div>`
+        : state.weight.value > 5.0
+          ? `<div class="badge badge-red">⚠️ 표준 체중(5.0kg) 초과! 식사 및 간식을 줄여주세요.</div>`
+          : `<div class="badge badge-green">✅ 적정 체중 범위입니다.</div>`;
+
+      document.getElementById("snackList").innerHTML = state.snacks.length
+        ? state.snacks.map(s => `<div class="list-item"><div><strong>${s.name}</strong><div class="list-sub">${s.who} · ${s.time}${s.memo ? " · " + s.memo : ""}</div></div></div>`).join("")
+        : `<div class="list-sub">기록된 간식이 없습니다.</div>`;
+
+      renderHospitalSummaryInto("hospitalNextCard");
+      document.getElementById("hospitalList").innerHTML = state.hospital.length
+        ? state.hospital.map(h => `
+            <div class="list-item" style="display:block;">
+              <div style="display:flex; justify-content:space-between;"><strong>${h.date}</strong><span class="list-sub">다음 방문: ${h.nextDate || "-"}</span></div>
+              <div style="margin-top:4px;">${h.note}</div>
+              <div class="list-sub">예방 접종: ${h.vaccine || "없음"}</div>
+            </div>
+          `).join("")
+        : `<div class="list-sub">기록된 진료 내역이 없습니다.</div>`;
+
+      const statuses = getCurrentMemberStatus();
+      const homeMembers = MEMBERS.filter(m => !statuses[m].out);
+      const withBaeraOut = MEMBERS.find(m => statuses[m].out && statuses[m].type === "withBaera");
+      const banner = document.getElementById("homeBanner");
+      const locPill = document.getElementById("homeLocationPill");
+      banner.className = "status-banner";
+      if (state.activeWalk) {
+        banner.classList.add("walk");
+        document.getElementById("homeBannerTitle").textContent = `지금 ${state.activeWalk.who}와 산책 중이에요!`;
+        document.getElementById("homeBannerSub").textContent = `GPS로 이동 거리를 측정하고 있어요.`;
+        locPill.style.display = "inline-block";
+        locPill.textContent = `📍 ${state.lastAddress || "현재 위치 확인 중..."}`;
+      } else if (withBaeraOut) {
+        banner.classList.add("walk");
+        document.getElementById("homeBannerTitle").textContent = `지금 ${withBaeraOut}와 외출 중이에요!`;
+        document.getElementById("homeBannerSub").textContent = `${statuses[withBaeraOut].returnTime} 귀가 예정`;
+        locPill.style.display = "inline-block";
+        locPill.textContent = `📍 ${state.lastAddress || "외출 위치 확인 중..."}`;
+      } else if (homeMembers.length > 0) {
+        banner.classList.add("safe");
+        document.getElementById("homeBannerTitle").textContent = `집에 ${homeMembers.join(", ")}와 함께 있어요!`;
+        document.getElementById("homeBannerSub").textContent = `(현재 배라는 혼자가 아니에요)`;
+        locPill.style.display = "none";
+      } else {
+        banner.classList.add("alone");
+        document.getElementById("homeBannerTitle").textContent = `혼자 집을 지키고 있어요`;
+        document.getElementById("homeBannerSub").textContent = `빨리 돌아와 주세요!`;
+        locPill.style.display = "none";
+      }
+
+      document.getElementById("familyGrid").innerHTML = MEMBERS.map(m => {
+        const st = statuses[m];
+        return `
+          <div class="member-card">
+            <div class="member-icon">${MEMBER_ICONS[m]}</div>
+            <div class="member-info">
+              <div class="member-name">${m}</div>
+              <div class="member-state ${st.out ? "out" : "home"}">${st.out ? "외출 중" : "재택"}</div>
+              ${st.out ? `<div class="member-return">${st.returnTime} 귀가 예정</div>` : ""}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      renderWalkSummaryInto("homeWalkSummary");
+      renderHospitalSummaryInto("homeHospitalCard");
+      renderCalendar();
+      renderWalkSummaryInto("walletWalkSummary");
+      document.getElementById("walkHistory").innerHTML = state.walks.length
+        ? state.walks.map(w => `<div class="list-item"><div><strong>${w.who} · ${w.minutes}분 (${w.meters}m)</strong><div class="list-sub">${w.date}</div></div><strong style="color:var(--green);">+${w.points}P</strong></div>`).join("")
+        : `<div class="list-sub">산책 기록이 없습니다.</div>`;
+    }
+
+    function openWeightModal() { openModal("weightModal"); }
+    function saveWeight() {
+      const a = parseFloat(document.getElementById("wWith").value);
+      const b = parseFloat(document.getElementById("wWithout").value);
+      if (isNaN(a) || isNaN(b) || a <= b) return toast("올바른 몸무게를 입력해 주세요.");
+      state.weight = { value: +(a - b).toFixed(2), date: todayStr() };
+      saveState();
+      closeModal("weightModal");
+      renderAll();
+      toast(`배라 몸무게 ${state.weight.value}kg 기록 완료!`);
+    }
+
+    function openSnackModal() { openModal("snackModal"); }
+    function saveSnack() {
+      const name = document.getElementById("snackName").value.trim();
+      if (!name) return toast("간식 이름을 입력해 주세요.");
+      const now = new Date();
+      state.snacks.unshift({
+        name,
+        memo: document.getElementById("snackMemo").value.trim(),
+        who: currentUser || "가족",
+        time: `${String(now.getHours()).padStart(2,"0")}:${String(now.getMinutes()).padStart(2,"0")}`
+      });
+      document.getElementById("snackName").value = "";
+      document.getElementById("snackMemo").value = "";
+      saveState();
+      closeModal("snackModal");
+      renderAll();
+    }
+
+    function openHospitalModal() { openModal("hospitalModal"); }
+    function saveHospital() {
+      const note = document.getElementById("hNote").value.trim();
+      if (!note) return toast("문진 내용을 입력해 주세요.");
+      state.hospital.unshift({
+        date: todayStr(),
+        note,
+        nextDate: document.getElementById("hNextDate").value,
+        vaccine: document.getElementById("hVaccine").value.trim()
+      });
+      document.getElementById("hNote").value = "";
+      document.getElementById("hNextDate").value = "";
+      document.getElementById("hVaccine").value = "";
+      saveState();
+      closeModal("hospitalModal");
+      renderAll();
+    }
+
+    function getSchIcon(s) {
+      if (s.type === "withBaera") return "🐶";
+      if (s.type === "personal") return "✈️";
+      return MEMBER_ICONS[s.who] || "👤";
+    }
+
+    function renderCalendar() {
+      const now = new Date();
+      const year = now.getFullYear(), month = now.getMonth();
+      document.getElementById("calMonthTitle").textContent = `${year}년 ${month + 1}월`;
+      const dows = ["일","월","화","수","목","금","토"];
+      const firstDay = new Date(year, month, 1).getDay();
+      const lastDate = new Date(year, month + 1, 0).getDate();
+      let html = dows.map(d => `<div class="cal-dow">${d}</div>`).join("");
+      for (let i = 0; i < firstDay; i++) html += `<div class="cal-day empty"></div>`;
+      for (let d = 1; d <= lastDate; d++) {
+        const ds = `${year}-${String(month+1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        const items = state.schedules.filter(s => s.date === ds);
+        const icons = items.slice(0, 3).map(getSchIcon).join("");
+        html += `
+          <div class="cal-day ${ds === todayStr() ? "today" : ""}" onclick="openScheduleModal('${ds}')">
+            <span class="cal-num">${d}</span>
+            <span class="cal-icons">${icons}</span>
+            ${items.length ? `<span class="cal-count">${items.length}건</span>` : `<span></span>`}
+          </div>`;
+      }
+      document.getElementById("monthGrid").innerHTML = html;
+
+      const weekStart = new Date(now); weekStart.setDate(now.getDate() - now.getDay());
+      const weekEnd = new Date(weekStart); weekEnd.setDate(weekStart.getDate() + 6);
+      const ws = formatLocalDate(weekStart), we = formatLocalDate(weekEnd);
+      const weekItems = state.schedules.filter(s => s.date >= ws && s.date <= we).sort((a,b) => (a.date+a.start).localeCompare(b.date+b.start));
+      document.getElementById("weekList").innerHTML = weekItems.length
+        ? weekItems.map(s => `<div class="list-item"><div><strong>${getSchIcon(s)} ${s.who}</strong> ${s.memo || ""}<div class="list-sub">${s.date} · ${s.start}~${s.end}</div></div></div>`).join("")
+        : `<div class="list-sub">이번 주 등록된 일정이 없습니다.</div>`;
+
+      const todayOut = state.schedules.filter(s => s.date === todayStr() && s.type !== "withBaera");
+      const warn = document.getElementById("aloneWarningBox");
+      const outMembers = new Set(todayOut.map(s => s.who));
+      warn.innerHTML = outMembers.size >= 4
+        ? `<div class="badge badge-red" style="margin-top:8px;">⚠️ 주의: 오늘 모든 가족의 외출 일정이 있어요! 겹치는 시간을 확인해 주세요.</div>`
+        : "";
+    }
+
+    function openScheduleModal(ds) {
+      document.getElementById("schDate").value = ds;
+      document.getElementById("schMemo").value = "";
+      document.getElementById("scheduleModalTitle").textContent = `${ds} 일정 추가`;
+      selectScheduleType("routine");
+      openModal("scheduleModal");
+    }
+
+    function selectScheduleType(type) {
+      document.getElementById("schType").value = type;
+      document.querySelectorAll(".type-btn").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.type === type);
+      });
+      updateSchedulePointPreview();
+    }
+
+    function calcPersonalCost(ds) {
+      const diff = Math.ceil((new Date(ds) - new Date(todayStr())) / 86400000);
+      if (diff >= 14) return 50;
+      if (diff <= 3) return 150;
+      return 100;
+    }
+
+    function updateSchedulePointPreview() {
+      const ds = document.getElementById("schDate").value;
+      const type = document.getElementById("schType").value;
+      const el = document.getElementById("schPointPreview");
+      if (type === "personal") el.textContent = `예상 차감: -${calcPersonalCost(ds)}P (2주 전 50% 감면, 3일 전 50% 할증)`;
+      else if (type === "withBaera") el.textContent = `배라 동반 외출 적립: +50P`;
+      else el.textContent = `루틴 일정: 점수 변동 없음 (0P)`;
+    }
+
+    function saveSchedule() {
+      const user = currentUser || "찬희";
+      const ds = document.getElementById("schDate").value;
+      const type = document.getElementById("schType").value;
+      const start = document.getElementById("schStart").value;
+      const end = document.getElementById("schEnd").value;
+      const memo = document.getElementById("schMemo").value.trim();
+
+      if (type === "personal") {
+        const cost = calcPersonalCost(ds);
+        if (getBalance(user) < cost) return toast("보유 점수가 부족해 외출을 등록할 수 없어요!");
+        state.points[user].spent += cost;
+      } else if (type === "withBaera") {
+        state.points[user].earned += 50;
+      }
+      state.schedules.push({ date: ds, who: user, type, start, end, memo });
+      saveState();
+      closeModal("scheduleModal");
+      renderAll();
+      toast("일정이 저장되었습니다!");
+    }
+
+    function openRankingModal() {
+      const earned = [...MEMBERS].sort((a,b) => state.points[b].earned - state.points[a].earned);
+      const spent = [...MEMBERS].sort((a,b) => state.points[b].spent - state.points[a].spent);
+      document.getElementById("rankEarnedList").innerHTML = earned.map((m,i) => `<div class="list-item"><span>${i+1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].earned}P</strong></div>`).join("");
+      document.getElementById("rankSpentList").innerHTML = spent.map((m,i) => `<div class="list-item"><span>${i+1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].spent}P</strong></div>`).join("");
+      openModal("rankingModal");
+    }
+
+    function haversine(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = x => x * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    async function fetchAddress(lat, lon) {
+      try {
+        const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ko`);
+        const data = await res.json();
+        state.lastAddress = data.display_name ? data.display_name.split(",").slice(0, 3).join(" ") : `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+      } catch {
+        state.lastAddress = `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+      }
+      saveState();
+      renderAll();
+    }
+
+    function updateWalkUI() {
+      if (!state.activeWalk) return;
+      const sec = Math.floor((Date.now() - state.activeWalk.startTs) / 1000);
+      const min = Math.floor(sec / 60);
+      const meters = Math.round(state.activeWalk.meters);
+      const pts = 30 + min + Math.floor(meters / 100);
+      document.getElementById("walkTime").textContent = `${min}분 ${sec % 60}초`;
+      document.getElementById("walkDist").textContent = `${meters} m`;
+      document.getElementById("walkEstPts").textContent = `${pts} P`;
+    }
+
+    function toggleWalk() {
+      const btn = document.getElementById("walkToggleBtn");
+      if (!state.activeWalk) {
+        state.activeWalk = { who: currentUser || "찬희", startTs: Date.now(), meters: 0 };
+        lastPos = null;
+        btn.textContent = "🏁 산책 완료!";
+        btn.className = "btn btn-danger";
+        walkTimerId = setInterval(updateWalkUI, 1000);
+        if (navigator.geolocation) {
+          watchId = navigator.geolocation.watchPosition(pos => {
+            const { latitude, longitude } = pos.coords;
+            if (lastPos) state.activeWalk.meters += haversine(lastPos.lat, lastPos.lon, latitude, longitude);
+            else fetchAddress(latitude, longitude);
+            lastPos = { lat: latitude, lon: longitude };
+            document.getElementById("walkLocInfo").textContent = `📍 ${state.lastAddress || "위치 수신 중..."}`;
+            updateWalkUI();
+          }, () => {
+            document.getElementById("walkLocInfo").textContent = "위치 권한이 꺼져 있어 거리가 0m로 측정됩니다.";
+          }, { enableHighAccuracy: true });
+        }
+        saveState();
+        renderAll();
+      } else {
+        clearInterval(walkTimerId);
+        if (watchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(watchId);
+        const min = Math.max(1, Math.floor((Date.now() - state.activeWalk.startTs) / 60000));
+        const meters = Math.round(state.activeWalk.meters);
+        const pts = 30 + min + Math.floor(meters / 100);
+        const who = state.activeWalk.who;
+        state.walks.unshift({ who, date: todayStr(), minutes: min, meters, points: pts });
+        state.points[who].earned += pts;
+        state.activeWalk = null;
+        btn.textContent = "🐾 산책 가자!";
+        btn.className = "btn btn-primary";
+        saveState();
+        renderAll();
+        toast(`산책 완료! ${who}님에게 +${pts}P 적립!`);
+      }
+    }
+
+    if (!currentUser) openLoginModal();
+    renderAll();
+    syncFromCloud(false);
+    setInterval(() => { if (!state.activeWalk) syncFromCloud(false); }, 15000);
+  </script>
+</body>
+</html>
