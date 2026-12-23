@@ -1253,67 +1253,183 @@ document.addEventListener("visibilitychange", () => {
 /* ==========================================================================
    [14. 배라 멍멍! 소리 합성 및 스플래시 실행]
    ========================================================================== */
+function makeBarkSaturationCurve(amount) {
+  const n = 256;
+  const curve = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = (i * 2) / n - 1;
+    curve[i] = ((1 + amount) * x) / (1 + amount * Math.abs(x));
+  }
+  return curve;
+}
+
+function getSharedAudioContext() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
 function playDogBarkSound() {
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const ctx = getSharedAudioContext();
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => {});
+    }
+    if (ctx.state !== "running") return false;
+
     const now = ctx.currentTime;
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(1.35, now);
 
-    function bark(startTime, pitchScale) {
-      // 1. 성대 울림 (삼각파 + 노이즈)
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(140 * pitchScale, startTime);
-      osc.frequency.exponentialRampToValueAtTime(320 * pitchScale, startTime + 0.05);
-      osc.frequency.exponentialRampToValueAtTime(120 * pitchScale, startTime + 0.16);
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.setValueAtTime(-10, now);
+    comp.knee.setValueAtTime(12, now);
+    comp.ratio.setValueAtTime(8, now);
+    comp.attack.setValueAtTime(0.003, now);
+    comp.release.setValueAtTime(0.12, now);
 
-      // 거친 멍멍 소리 질감용 노이즈
-      const bufferSize = ctx.sampleRate * 0.18;
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.04));
+    const outLp = ctx.createBiquadFilter();
+    outLp.type = "lowpass";
+    outLp.frequency.setValueAtTime(3600, now);
+
+    masterGain.connect(outLp);
+    outLp.connect(comp);
+    comp.connect(ctx.destination);
+
+    const satCurve = makeBarkSaturationCurve(6);
+
+    function bark(startTime, pitchScale, duration, volume) {
+      const stopAt = startTime + duration + 0.06;
+      const tAttack = startTime + Math.min(0.024, duration * 0.16);
+      const tPeak = startTime + duration * 0.24;
+      const tMid = startTime + duration * 0.50;
+      const tDrop = startTime + duration * 0.80;
+      const tEnd = startTime + duration + 0.03;
+
+      // 1. 성대 원음 (배음이 풍부한 톱니파 + 저역 보조파 + 거친 성대 진동 FM)
+      const osc1 = ctx.createOscillator();
+      osc1.type = "sawtooth";
+      osc1.frequency.setValueAtTime(300 * pitchScale, startTime);
+      osc1.frequency.exponentialRampToValueAtTime(560 * pitchScale, tPeak);
+      osc1.frequency.exponentialRampToValueAtTime(500 * pitchScale, tMid);
+      osc1.frequency.exponentialRampToValueAtTime(220 * pitchScale, tEnd);
+
+      const oscSub = ctx.createOscillator();
+      oscSub.type = "triangle";
+      oscSub.frequency.setValueAtTime(150 * pitchScale, startTime);
+      oscSub.frequency.exponentialRampToValueAtTime(280 * pitchScale, tPeak);
+      oscSub.frequency.exponentialRampToValueAtTime(110 * pitchScale, tEnd);
+
+      const subGain = ctx.createGain();
+      subGain.gain.setValueAtTime(0.28, startTime);
+
+      const lfo = ctx.createOscillator();
+      lfo.type = "sawtooth";
+      lfo.frequency.setValueAtTime(68, startTime);
+      const lfoGain = ctx.createGain();
+      lfoGain.gain.setValueAtTime(28 * pitchScale, startTime);
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc1.frequency);
+
+      // 2. 숨소리/거친 질감 노이즈
+      const noiseLen = Math.floor(ctx.sampleRate * (duration + 0.06));
+      const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+      const noiseData = noiseBuf.getChannelData(0);
+      for (let i = 0; i < noiseLen; i++) {
+        noiseData[i] = Math.random() * 2 - 1;
       }
       const noise = ctx.createBufferSource();
-      noise.buffer = buffer;
+      noise.buffer = noiseBuf;
+      const noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.55, startTime);
+      noiseGain.gain.exponentialRampToValueAtTime(0.18, tMid);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
 
-      const nFilter = ctx.createBiquadFilter();
-      nFilter.type = "bandpass";
-      nFilter.frequency.setValueAtTime(450 * pitchScale, startTime);
-      nFilter.Q.setValueAtTime(1.8, startTime);
+      // 3. 성대 포화(따뜻한 목울림 질감) -> 3단 포먼트 필터("멍!" 공명)
+      const exciter = ctx.createGain();
+      exciter.gain.setValueAtTime(0.9, startTime);
+      const shaper = ctx.createWaveShaper();
+      shaper.curve = satCurve;
+      shaper.oversample = "2x";
 
-      const nGain = ctx.createGain();
-      nGain.gain.setValueAtTime(0.4, startTime);
-      nGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.16);
+      osc1.connect(exciter);
+      oscSub.connect(subGain);
+      subGain.connect(exciter);
+      noise.connect(noiseGain);
+      noiseGain.connect(exciter);
+      exciter.connect(shaper);
 
-      noise.connect(nFilter);
-      nFilter.connect(nGain);
+      const envGain = ctx.createGain();
+      envGain.gain.setValueAtTime(0.001, startTime);
+      envGain.gain.exponentialRampToValueAtTime(Math.max(0.01, volume), tAttack);
+      envGain.gain.exponentialRampToValueAtTime(Math.max(0.01, volume * 0.85), tMid);
+      envGain.gain.exponentialRampToValueAtTime(Math.max(0.01, volume * 0.28), tDrop);
+      envGain.gain.exponentialRampToValueAtTime(0.001, tEnd);
 
-      gain.gain.setValueAtTime(0.8, startTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.16);
+      // F1: 둥근 목/가슴 공명, F2: 입 벌림("어->우"), F3: 주둥이 명료도
+      const formants = [
+        { f0: 680, f1: 860, f2: 500, q: 4.2, g: 1.5 },
+        { f0: 1500, f1: 1950, f2: 980, q: 4.8, g: 1.0 },
+        { f0: 2750, f1: 3050, f2: 2150, q: 3.8, g: 0.45 }
+      ];
+      formants.forEach((fm) => {
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.Q.setValueAtTime(fm.q, startTime);
+        bp.frequency.setValueAtTime(fm.f0 * pitchScale, startTime);
+        bp.frequency.exponentialRampToValueAtTime(fm.f1 * pitchScale, tPeak);
+        bp.frequency.exponentialRampToValueAtTime(fm.f2 * pitchScale, tEnd);
 
-      osc.connect(gain);
+        const fg = ctx.createGain();
+        fg.gain.setValueAtTime(fm.g, startTime);
 
-      // 마스터 이퀄라이저
-      const filter = ctx.createBiquadFilter();
-      filter.type = "lowpass";
-      filter.frequency.setValueAtTime(1800, startTime);
+        shaper.connect(bp);
+        bp.connect(fg);
+        fg.connect(envGain);
+      });
 
-      gain.connect(filter);
-      nGain.connect(filter);
-      filter.connect(ctx.destination);
+      // 4. 시작 어택 파열음("ㅂ/ㅎ" 호흡 터짐)
+      const puffLen = Math.floor(ctx.sampleRate * 0.055);
+      const puffBuf = ctx.createBuffer(1, puffLen, ctx.sampleRate);
+      const puffData = puffBuf.getChannelData(0);
+      for (let i = 0; i < puffLen; i++) {
+        puffData[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.014));
+      }
+      const puff = ctx.createBufferSource();
+      puff.buffer = puffBuf;
+      const puffBp = ctx.createBiquadFilter();
+      puffBp.type = "bandpass";
+      puffBp.frequency.setValueAtTime(1800 * pitchScale, startTime);
+      puffBp.Q.setValueAtTime(1.4, startTime);
+      const puffGain = ctx.createGain();
+      puffGain.gain.setValueAtTime(0.45 * volume, startTime);
+      puffGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.05);
 
-      osc.start(startTime);
-      osc.stop(startTime + 0.18);
+      puff.connect(puffBp);
+      puffBp.connect(puffGain);
+      puffGain.connect(masterGain);
+
+      envGain.connect(masterGain);
+
+      osc1.start(startTime);
+      oscSub.start(startTime);
+      lfo.start(startTime);
       noise.start(startTime);
-      noise.stop(startTime + 0.18);
+      puff.start(startTime);
+
+      osc1.stop(stopAt);
+      oscSub.stop(stopAt);
+      lfo.stop(stopAt);
+      noise.stop(stopAt);
+      puff.stop(startTime + 0.055);
     }
 
-    // "왈! 왈!" 두 번 짖기
-    bark(now + 0.1, 1.0);
-    bark(now + 0.32, 0.95);
+    // "멍! 멍!" 두 번 자연스럽게 짖기 (첫 소리는 살짝 높고 짧게, 둘째 소리는 낮고 여유 있게)
+    bark(now + 0.03, 1.0, 0.16, 1.0);
+    bark(now + 0.30, 0.90, 0.19, 0.88);
+    return true;
   } catch (e) {
     console.log("Audio bark failed:", e);
+    return false;
   }
 }
 
@@ -1322,15 +1438,33 @@ function runSplashScreen() {
   const splash = document.getElementById("splash-screen");
   if (!splash) return;
 
-  // 화면 터치/클릭하면 소리 바로 나도록 트리거
-  document.addEventListener("click", function initAudio() {
-    playDogBarkSound();
-    document.removeEventListener("click", initAudio);
-  }, { once: true });
+  let barkPlayed = false;
 
-  // 실행 0.2초 후 자동으로 첫 멍멍! 소리 재생
+  const tryBark = () => {
+    if (barkPlayed) return;
+    if (playDogBarkSound()) {
+      barkPlayed = true;
+    }
+  };
+
+  // 모바일 자동재생 제한 대응: 첫 터치/클릭 시 오디오 잠금 해제 후 재생
+  const unlockAndBark = () => {
+    if (barkPlayed) return;
+    try {
+      const ctx = getSharedAudioContext();
+      if (ctx.state === "suspended") {
+        ctx.resume().then(() => tryBark()).catch(() => {});
+      } else {
+        tryBark();
+      }
+    } catch {}
+  };
+  document.addEventListener("pointerdown", unlockAndBark, { once: true });
+  document.addEventListener("click", unlockAndBark, { once: true });
+
+  // 실행 0.25초 후 자동 재생 시도
   setTimeout(() => {
-    playDogBarkSound();
+    tryBark();
   }, 250);
 
   // 2초 뒤 스플래시 페이드아웃
@@ -1345,7 +1479,7 @@ function runSplashScreen() {
 
 // 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=5");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=6");
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();
