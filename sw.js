@@ -1,4 +1,4 @@
-const CACHE_NAME = "baro-keeper-nocache-v4";
+const CACHE_NAME = "baro-keeper-nocache-v5";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

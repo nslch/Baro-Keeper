@@ -442,3 +442,33 @@ body {
   z-index: 200;
   white-space: nowrap;
 }
+/* 스플래시 화면 스타일 */
+.splash-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: #FAF3E6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 1;
+  transition: opacity 0.5s ease-out;
+}
+.splash-screen.fade-out {
+  opacity: 0;
+  pointer-events: none;
+}
+.splash-content {
+  width: 100%;
+  max-width: 480px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #FAF3E6;
+}
+.splash-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

@@ -1250,12 +1250,108 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+/* ==========================================================================
+   [14. 배라 멍멍! 소리 합성 및 스플래시 실행]
+   ========================================================================== */
+function playDogBarkSound() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = ctx.currentTime;
+
+    function bark(startTime, pitchScale) {
+      // 1. 성대 울림 (삼각파 + 노이즈)
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(140 * pitchScale, startTime);
+      osc.frequency.exponentialRampToValueAtTime(320 * pitchScale, startTime + 0.05);
+      osc.frequency.exponentialRampToValueAtTime(120 * pitchScale, startTime + 0.16);
+
+      // 거친 멍멍 소리 질감용 노이즈
+      const bufferSize = ctx.sampleRate * 0.18;
+      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.04));
+      }
+      const noise = ctx.createBufferSource();
+      noise.buffer = buffer;
+
+      const nFilter = ctx.createBiquadFilter();
+      nFilter.type = "bandpass";
+      nFilter.frequency.setValueAtTime(450 * pitchScale, startTime);
+      nFilter.Q.setValueAtTime(1.8, startTime);
+
+      const nGain = ctx.createGain();
+      nGain.gain.setValueAtTime(0.4, startTime);
+      nGain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.16);
+
+      noise.connect(nFilter);
+      nFilter.connect(nGain);
+
+      gain.gain.setValueAtTime(0.8, startTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.16);
+
+      osc.connect(gain);
+
+      // 마스터 이퀄라이저
+      const filter = ctx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(1800, startTime);
+
+      gain.connect(filter);
+      nGain.connect(filter);
+      filter.connect(ctx.destination);
+
+      osc.start(startTime);
+      osc.stop(startTime + 0.18);
+      noise.start(startTime);
+      noise.stop(startTime + 0.18);
+    }
+
+    // "왈! 왈!" 두 번 짖기
+    bark(now + 0.1, 1.0);
+    bark(now + 0.32, 0.95);
+  } catch (e) {
+    console.log("Audio bark failed:", e);
+  }
+}
+
+// 스플래시 화면 제어
+function runSplashScreen() {
+  const splash = document.getElementById("splash-screen");
+  if (!splash) return;
+
+  // 화면 터치/클릭하면 소리 바로 나도록 트리거
+  document.addEventListener("click", function initAudio() {
+    playDogBarkSound();
+    document.removeEventListener("click", initAudio);
+  }, { once: true });
+
+  // 실행 0.2초 후 자동으로 첫 멍멍! 소리 재생
+  setTimeout(() => {
+    playDogBarkSound();
+  }, 250);
+
+  // 2초 뒤 스플래시 페이드아웃
+  setTimeout(() => {
+    splash.classList.add("fade-out");
+    setTimeout(() => {
+      splash.style.display = "none";
+      if (!currentUser) openLoginModal();
+    }, 500);
+  }, 2000);
+}
+
+// 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=4");
-if (!currentUser) openLoginModal();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=5");
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();
 if (state.activeWalk) { requestWakeLock(); startGpsWatch(); }
 syncFromCloud(false);
 setInterval(() => { if (!state.activeWalk) syncFromCloud(false); }, 15000);
+
+// 스플래시 시작
+runSplashScreen();
