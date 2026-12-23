@@ -638,6 +638,8 @@ function resetWeekToday() {
   renderWeeklyFamilySchedule();
 }
 
+let detailDateStr = todayStr(); // 세부창 팝업이 보고 있는 날짜
+
 function renderWeeklyFamilySchedule() {
   const box = document.getElementById("weeklyScheduleAndAlone");
   const titleEl = document.getElementById("weekTitle");
@@ -649,9 +651,11 @@ function renderWeeklyFamilySchedule() {
   weekEnd.setDate(weekStart.getDate() + 6);
 
   const labelPrefix = weekOffset === 0 ? "이번 주" : weekOffset === -1 ? "지난 주" : weekOffset === 1 ? "다음 주" : `${weekStart.getMonth() + 1}월`;
-  titleEl.textContent = `${labelPrefix} 가족 일정 (${weekStart.getMonth() + 1}/${weekStart.getDate()}~${weekEnd.getMonth() + 1}/${weekEnd.getDate()})`;
+  titleEl.textContent = `${labelPrefix} (${weekStart.getMonth() + 1}/${weekStart.getDate()}~${weekEnd.getMonth() + 1}/${weekEnd.getDate()})`;
 
-  let html = `<div class="alone-week-grid">`;
+  const dows = ["일", "월", "화", "수", "목", "금", "토"];
+  let html = `<div class="week-strip-grid">`;
+
   for (let i = 0; i < 7; i++) {
     const d = new Date(weekStart);
     d.setDate(weekStart.getDate() + i);
@@ -663,35 +667,74 @@ function renderWeeklyFamilySchedule() {
       .filter(s => s.date === ds)
       .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
 
+    const chipsHtml = dayItems.slice(0, 2).map(s => {
+      const label = s.memo ? s.memo : s.who;
+      return `<div class="ws-chip ${esc(s.type)}">${esc(label)}</div>`;
+    }).join("");
+    const moreHtml = dayItems.length > 2 ? `<div class="ws-more">+${dayItems.length - 2}</div>` : "";
+
     html += `
-      <div style="border:1px solid ${isToday ? "var(--tan)" : "var(--border)"}; border-radius:12px; padding:8px 10px; background:${isToday ? "var(--butter-soft)" : "#FFFCF6"};">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:${dayItems.length ? "6px" : "0"};">
-          <strong style="font-size:12px;">${isToday ? "오늘 · " : ""}${dayLabel(ds)}</strong>
-          <span style="font-size:11px; font-weight:800; color:${isWarn ? "var(--red)" : "var(--green)"};">
-            ${isWarn ? "⚠️ 혼자 " + overlaps.join(", ") : "✅ 안심"}
-          </span>
-        </div>
-        ${dayItems.length
-          ? dayItems.map(s => `
-              <div style="display:flex; justify-content:space-between; align-items:center; padding:4px 0; border-top:1px dashed var(--border); font-size:12px;">
-                <div>
-                  <strong>${getSchIcon(s)} ${esc(s.who)}</strong>
-                  <span style="color:var(--brown-light); font-size:11px;">${esc(s.start)}~${esc(s.end)}</span>
-                  ${s.memo ? `<span style="margin-left:4px;">${esc(s.memo)}</span>` : ""}
-                </div>
-                <div class="item-actions">
-                  <button class="mini-btn" onclick="openScheduleModal('${esc(s.date)}','${esc(s.id)}')">수정</button>
-                  <button class="mini-btn del" onclick="deleteSchedule('${esc(s.id)}')">삭제</button>
-                </div>
-              </div>`).join("")
-          : `<div class="list-sub" style="margin-top:2px;">등록된 일정 없음</div>`
-        }
+      <div class="week-strip-col ${isToday ? "today" : ""} ${isWarn ? "warn" : ""}" onclick="openDayDetailModal('${ds}')">
+        <span class="ws-dow">${dows[i]}</span>
+        <span class="ws-date">${d.getDate()}</span>
+        <div class="ws-chips">${chipsHtml}${moreHtml}</div>
+        <span style="font-size:9px; margin-top:auto;">${isWarn ? "⚠️" : ""}</span>
       </div>`;
   }
   html += `</div>`;
   box.innerHTML = html;
 }
 
+// 날짜 세부창 팝업 열기 / 이동
+function openDayDetailModal(ds) {
+  detailDateStr = ds;
+  renderDayDetailModal();
+  openModal("dayDetailModal");
+}
+
+function moveDetailDay(delta) {
+  const d = new Date(detailDateStr + "T00:00:00");
+  d.setDate(d.getDate() + delta);
+  detailDateStr = formatLocalDate(d);
+  renderDayDetailModal();
+}
+
+function addScheduleFromDetail() {
+  closeModal("dayDetailModal");
+  openScheduleModal(detailDateStr);
+}
+
+function renderDayDetailModal() {
+  const titleEl = document.getElementById("dayDetailTitle");
+  const badgeEl = document.getElementById("dayDetailAloneBadge");
+  const listEl = document.getElementById("dayDetailList");
+  if (!titleEl || !listEl) return;
+
+  titleEl.textContent = `${detailDateStr === todayStr() ? "오늘 · " : ""}${dayLabel(detailDateStr)}`;
+
+  const overlaps = calcAloneOverlap(detailDateStr);
+  badgeEl.innerHTML = overlaps.length
+    ? `<span class="badge badge-red">⚠️ 혼자 ${overlaps.join(", ")}</span>`
+    : `<span class="badge badge-green">✅ 안심</span>`;
+
+  const dayItems = state.schedules
+    .filter(s => s.date === detailDateStr)
+    .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
+
+  listEl.innerHTML = dayItems.length
+    ? dayItems.map(s => `
+        <div class="list-item">
+          <div>
+            <div><strong>${getSchIcon(s)} ${esc(s.who)}</strong> <span class="list-sub">${esc(s.start)} ~ ${esc(s.end)}</span></div>
+            <div class="list-sub">사유: ${esc(s.memo || "내용 없음")}</div>
+          </div>
+          <div class="item-actions">
+            <button class="mini-btn" onclick="closeModal('dayDetailModal'); openScheduleModal('${esc(s.date)}','${esc(s.id)}')">수정</button>
+            <button class="mini-btn del" onclick="deleteSchedule('${esc(s.id)}'); renderDayDetailModal();">삭제</button>
+          </div>
+        </div>`).join("")
+    : `<div class="list-sub" style="padding:12px 0; text-align:center;">등록된 일정이 없습니다.</div>`;
+}
 function changeCalMonth(delta) {
   calView = new Date(calView.getFullYear(), calView.getMonth() + delta, 1);
   renderCalendar();
