@@ -109,16 +109,17 @@
           <button class="badge-point" onclick="openRankingModal()" id="calMyPoint">0 P ▾</button>
         </div>
 
-        <div class="card">
-          <div class="card-title"><span>⚠️ '배라 혼자 시간' 주간 미리보기</span><span class="list-sub">향후 7일</span></div>
-          <div id="weeklyAlonePreview"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-title"><span>📅 이번 주 일정</span><span class="list-sub">시간대 겹침 자동 체크</span></div>
-          <div id="weekList"></div>
-          <div id="aloneWarningBox"></div>
-        </div>
+       <div class="card">
+  <div class="cal-header">
+    <div class="cal-nav">
+      <button class="mini-btn" onclick="changeWeek(-1)">◀</button>
+      <strong id="weekTitle">이번 주 가족 일정</strong>
+      <button class="mini-btn" onclick="changeWeek(1)">▶</button>
+    </div>
+    <button class="mini-btn" onclick="resetWeekToday()">이번 주</button>
+  </div>
+  <div id="weeklyScheduleAndAlone"></div>
+</div>
 
         <div class="card">
           <div class="cal-header">
