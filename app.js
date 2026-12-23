@@ -927,12 +927,42 @@ function deleteHospital(id) {
 /* ==========================================================================
    [10. 외출 캘린더 & 한 줄 주간 보기 & 날짜 세부창 팝업]
    ========================================================================== */
+const DEFAULT_SCH_STARTS = ["09:00", "10:00", "13:00", "14:00", "18:00"];
+const DEFAULT_SCH_ENDS = ["12:00", "17:00", "18:00", "20:00", "22:00"];
+const DEFAULT_SCH_MEMOS = ["출근", "학교", "병원", "약속", "장보기", "여행"];
+let schAllDay = false;
+let schPrevStart = "14:00";
+let schPrevEnd = "18:00";
+
+function isAllDaySchedule(s) {
+  return !!(s && (s.allDay || (s.start === "00:00" && s.end === "23:59")));
+}
+
+function getFrequentScheduleValues(field, fallbacks, maxCount = 6, excludeVals = []) {
+  const exclude = new Set(excludeVals);
+  const stats = new Map();
+  (state.schedules || []).forEach(s => {
+    const val = String(s && s[field] || "").trim();
+    if (!val || exclude.has(val)) return;
+    const prev = stats.get(val) || { count: 0, lastTs: 0 };
+    stats.set(val, { count: prev.count + 1, lastTs: Math.max(prev.lastTs, Number(s.updatedAt) || 0) });
+  });
+  const sorted = Array.from(stats.entries())
+    .sort((a, b) => b[1].count - a[1].count || b[1].lastTs - a[1].lastTs)
+    .map(([v]) => v);
+  const result = sorted.slice(0, maxCount);
+  (fallbacks || []).forEach(v => {
+    if (result.length < maxCount && !result.includes(v) && !exclude.has(v)) result.push(v);
+  });
+  return result;
+}
+
 function getCurrentMemberStatus() {
   const d = todayStr(), hhmm = nowTimeStr();
   const result = {};
   MEMBERS.forEach(m => {
-    const active = state.schedules.find(s => s.date === d && s.who === m && s.start <= hhmm && hhmm <= s.end);
-    result[m] = active ? { out: true, returnTime: active.end, type: active.type } : { out: false };
+    const active = state.schedules.find(s => s.date === d && s.who === m && (isAllDaySchedule(s) || (s.start <= hhmm && hhmm <= s.end)));
+    result[m] = active ? { out: true, returnTime: active.end, type: active.type, allDay: isAllDaySchedule(active) } : { out: false };
   });
   return result;
 }
@@ -941,7 +971,9 @@ function calcAloneOverlap(dateStr) {
   MEMBERS.forEach(m => { outByMember[m] = []; });
   state.schedules.forEach(s => {
     if (s.date !== dateStr || s.type === "withBaera") return;
-    const st = toMin(s.start), en = toMin(s.end);
+    const allDay = isAllDaySchedule(s);
+    const st = allDay ? 0 : toMin(s.start);
+    const en = allDay ? 1440 : toMin(s.end);
     if (en > st && outByMember[s.who]) outByMember[s.who].push([st, en]);
   });
   if (MEMBERS.some(m => outByMember[m].length === 0)) return [];
@@ -999,7 +1031,7 @@ function renderDayDetailModal() {
   const dayItems = state.schedules.filter(s => s.date === detailDateStr).sort((a, b) => (a.start || "").localeCompare(b.start || ""));
   document.getElementById("dayDetailList").innerHTML = dayItems.length
     ? dayItems.map(s => `<div class="list-item">
-        <div><div><strong>${getSchIcon(s)} ${esc(s.who)}</strong> <span class="list-sub">${esc(s.start)} ~ ${esc(s.end)}</span></div>
+        <div><div><strong>${getSchIcon(s)} ${esc(s.who)}</strong> <span class="list-sub">${isAllDaySchedule(s) ? "종일" : `${esc(s.start)} ~ ${esc(s.end)}`}</span></div>
         <div class="list-sub">사유: ${esc(s.memo || "내용 없음")}</div></div>
         <div class="item-actions">
           <button class="mini-btn" onclick="closeModal('dayDetailModal'); openScheduleModal('${esc(s.date)}','${esc(s.id)}')">수정</button>
@@ -1027,23 +1059,120 @@ function renderCalendar() {
   }
   document.getElementById("monthGrid").innerHTML = html;
 }
+function setScheduleAllDay(flag) {
+  schAllDay = !!flag;
+  const startEl = document.getElementById("schStart");
+  const endEl = document.getElementById("schEnd");
+  const btn = document.getElementById("schAllDayBtn");
+  if (schAllDay) {
+    if (startEl.value && startEl.value !== "00:00") schPrevStart = startEl.value;
+    if (endEl.value && endEl.value !== "23:59") schPrevEnd = endEl.value;
+    startEl.value = "00:00";
+    endEl.value = "23:59";
+  } else {
+    startEl.value = schPrevStart || "14:00";
+    endEl.value = schPrevEnd || "18:00";
+  }
+  startEl.disabled = schAllDay;
+  endEl.disabled = schAllDay;
+  if (btn) btn.classList.toggle("active", schAllDay);
+  syncScheduleQuickChips();
+}
+
+function toggleScheduleAllDay() {
+  setScheduleAllDay(!schAllDay);
+}
+
+function onScheduleTimeInput() {
+  if (schAllDay) {
+    schAllDay = false;
+    document.getElementById("schStart").disabled = false;
+    document.getElementById("schEnd").disabled = false;
+    const btn = document.getElementById("schAllDayBtn");
+    if (btn) btn.classList.remove("active");
+  }
+  syncScheduleQuickChips();
+}
+
+function pickScheduleStart(val) {
+  schPrevStart = val;
+  if (schAllDay) setScheduleAllDay(false);
+  document.getElementById("schStart").value = val;
+  syncScheduleQuickChips();
+}
+
+function pickScheduleEnd(val) {
+  schPrevEnd = val;
+  if (schAllDay) setScheduleAllDay(false);
+  document.getElementById("schEnd").value = val;
+  syncScheduleQuickChips();
+}
+
+function pickScheduleMemo(val) {
+  document.getElementById("schMemo").value = val;
+  syncScheduleQuickChips();
+}
+
+function renderScheduleQuickChips() {
+  const starts = getFrequentScheduleValues("start", DEFAULT_SCH_STARTS, 6, ["00:00"]);
+  const ends = getFrequentScheduleValues("end", DEFAULT_SCH_ENDS, 6, ["23:59"]);
+  const memos = getFrequentScheduleValues("memo", DEFAULT_SCH_MEMOS, 6);
+
+  const startBox = document.getElementById("schStartChips");
+  const endBox = document.getElementById("schEndChips");
+  const memoBox = document.getElementById("schMemoChips");
+
+  if (startBox) {
+    startBox.innerHTML = starts.map(v => `<button type="button" class="select-chip" data-val="${esc(v)}">${esc(v)}</button>`).join("");
+    startBox.querySelectorAll(".select-chip").forEach(btn => btn.addEventListener("click", () => pickScheduleStart(btn.dataset.val)));
+  }
+  if (endBox) {
+    endBox.innerHTML = ends.map(v => `<button type="button" class="select-chip" data-val="${esc(v)}">${esc(v)}</button>`).join("");
+    endBox.querySelectorAll(".select-chip").forEach(btn => btn.addEventListener("click", () => pickScheduleEnd(btn.dataset.val)));
+  }
+  if (memoBox) {
+    memoBox.innerHTML = memos.map(v => `<button type="button" class="select-chip" data-val="${esc(v)}">${esc(v)}</button>`).join("");
+    memoBox.querySelectorAll(".select-chip").forEach(btn => btn.addEventListener("click", () => pickScheduleMemo(btn.dataset.val)));
+  }
+  syncScheduleQuickChips();
+}
+
+function syncScheduleQuickChips() {
+  const sv = document.getElementById("schStart").value;
+  const ev = document.getElementById("schEnd").value;
+  const mv = document.getElementById("schMemo").value.trim();
+  document.querySelectorAll("#schStartChips .select-chip").forEach(b => b.classList.toggle("active", !schAllDay && b.dataset.val === sv));
+  document.querySelectorAll("#schEndChips .select-chip").forEach(b => b.classList.toggle("active", !schAllDay && b.dataset.val === ev));
+  document.querySelectorAll("#schMemoChips .select-chip").forEach(b => b.classList.toggle("active", b.dataset.val === mv));
+}
+
 function openScheduleModal(ds, editId = "") {
   document.getElementById("schEditId").value = editId;
   document.getElementById("schDate").value = ds;
+  schPrevStart = "14:00";
+  schPrevEnd = "18:00";
   if (editId) {
     const s = state.schedules.find(x => x.id === editId);
+    const allDay = isAllDaySchedule(s);
     document.getElementById("scheduleModalTitle").textContent = `${ds} 일정 수정`;
+    if (!allDay && s) {
+      schPrevStart = s.start || "14:00";
+      schPrevEnd = s.end || "18:00";
+    }
     document.getElementById("schStart").value = s ? s.start : "14:00";
     document.getElementById("schEnd").value = s ? s.end : "18:00";
     document.getElementById("schMemo").value = s ? (s.memo || "") : "";
     selectScheduleType(s ? s.type : "routine");
+    setScheduleAllDay(allDay);
   } else {
     document.getElementById("scheduleModalTitle").textContent = `${ds} 일정 추가`;
     document.getElementById("schStart").value = "14:00";
     document.getElementById("schEnd").value = "18:00";
     document.getElementById("schMemo").value = "";
     selectScheduleType("routine");
+    setScheduleAllDay(false);
   }
+  renderScheduleQuickChips();
   openModal("scheduleModal");
 }
 function selectScheduleType(type) {
@@ -1065,7 +1194,12 @@ function updateSchedulePointPreview() {
 function saveSchedule() {
   const editId = document.getElementById("schEditId").value, user = currentUser || "찬희";
   const ds = document.getElementById("schDate").value, type = document.getElementById("schType").value;
-  const start = document.getElementById("schStart").value, end = document.getElementById("schEnd").value;
+  if (!ds) return toast("날짜를 선택해 주세요.");
+  const allDay = schAllDay;
+  const start = allDay ? "00:00" : document.getElementById("schStart").value;
+  const end = allDay ? "23:59" : document.getElementById("schEnd").value;
+  if (!start || !end) return toast("시작 및 종료 시간을 입력해 주세요.");
+  if (!allDay && start >= end) return toast("종료 시간은 시작 시간보다 늦어야 합니다.");
   const memo = document.getElementById("schMemo").value.trim(), bonus = (state.rules || DEFAULT_RULES).withBaeraBonus;
   if (editId) {
     const idx = state.schedules.findIndex(x => x.id === editId);
@@ -1081,7 +1215,7 @@ function saveSchedule() {
         if (getBalance(old.who) < cost) return toast("보유 점수가 부족해요!");
         state.points[old.who].spent += cost; newDelta = -cost;
       } else if (type === "withBaera") { state.points[old.who].earned += bonus; newDelta = bonus; }
-      state.schedules[idx] = { ...old, date: ds, type, start, end, memo, pointDelta: newDelta, updatedAt: Date.now() };
+      state.schedules[idx] = { ...old, date: ds, type, start, end, allDay, memo, pointDelta: newDelta, updatedAt: Date.now() };
     }
   } else {
     let pointDelta = 0;
@@ -1094,8 +1228,8 @@ function saveSchedule() {
       state.points[user].earned += bonus; pointDelta = bonus;
       addPointLog(user, bonus, `배라 동반 외출 (${ds})`);
     }
-    state.schedules.push({ id: makeId(), date: ds, who: user, type, start, end, memo, pointDelta, updatedAt: Date.now() });
-    addEventLog("일정 등록", `${ds} ${start}~${end} ${memo || type}`);
+    state.schedules.push({ id: makeId(), date: ds, who: user, type, start, end, allDay, memo, pointDelta, updatedAt: Date.now() });
+    addEventLog("일정 등록", `${ds} ${allDay ? "종일" : `${start}~${end}`} ${memo || type}`);
   }
   saveState(); closeModal("scheduleModal"); renderAll();
   toast("일정이 저장되었습니다!");
@@ -1291,7 +1425,7 @@ function renderAll() {
   } else if (withBaeraOut) {
     banner.classList.add("walk");
     document.getElementById("homeBannerTitle").textContent = `지금 ${withBaeraOut}와 외출 중이에요!`;
-    document.getElementById("homeBannerSub").textContent = `${statuses[withBaeraOut].returnTime} 귀가 예정`;
+    document.getElementById("homeBannerSub").textContent = statuses[withBaeraOut].allDay ? "종일 외출" : `${statuses[withBaeraOut].returnTime} 귀가 예정`;
     locPill.className = "badge badge-blue";
     locPill.textContent = `📍 배라 위치: ${state.lastAddress || "외출 위치 확인 중..."}`;
     if (locRefreshBtn) locRefreshBtn.style.display = "inline-block";
@@ -1317,7 +1451,7 @@ function renderAll() {
     return `<div class="member-card"><div class="member-icon">${MEMBER_ICONS[m]}</div>
       <div><div class="member-name">${m}</div>
       <div class="member-state ${st.out ? "out" : "home"}">${st.out ? "외출 중" : "집"}</div>
-      ${st.out ? `<div class="member-return">${esc(st.returnTime)} 귀가 예정</div>` : ""}</div></div>`;
+      ${st.out ? `<div class="member-return">${st.allDay ? "종일 외출" : `${esc(st.returnTime)} 귀가 예정`}</div>` : ""}</div></div>`;
   }).join("");
 
   try { renderWalkSummaryInto("homeWalkSummary"); } catch {}
@@ -1441,7 +1575,7 @@ function runSplashScreen() {
 
 // 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=8");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=9");
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();

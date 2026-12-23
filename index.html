@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json?v=5" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
 </head>
 <body>
   <!-- 스플래시 화면 레이어 -->
@@ -400,7 +400,6 @@
     <div class="modal">
       <h3 id="scheduleModalTitle">일정 추가</h3>
       <input type="hidden" id="schEditId" />
-      <input type="hidden" id="schDate" />
       <input type="hidden" id="schType" value="routine" />
       <div class="type-row">
         <button class="type-btn active" data-type="routine" onclick="selectScheduleType('routine')">👤 루틴<br /><small>0점</small></button>
@@ -408,11 +407,28 @@
         <button class="type-btn" data-type="personal" onclick="selectScheduleType('personal')">✈️ 개인<br /><small id="schPersonalSub">-100점</small></button>
       </div>
       <div class="list-sub" id="schPointPreview" style="margin-bottom:8px;"></div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-        <div class="form-row"><label>시작</label><input type="time" id="schStart" /></div>
-        <div class="form-row"><label>종료</label><input type="time" id="schEnd" /></div>
+      <div class="form-row">
+        <label>날짜</label>
+        <div class="sch-date-row">
+          <input type="date" id="schDate" onchange="updateSchedulePointPreview()" />
+          <button type="button" class="select-chip sch-allday-btn" id="schAllDayBtn" onclick="toggleScheduleAllDay()">종일</button>
+        </div>
       </div>
-      <div class="form-row"><label>사유 / 메모</label><input type="text" id="schMemo" placeholder="예: 출근, 병원, 약속" /></div>
+      <div class="form-row">
+        <label>시작</label>
+        <input type="time" id="schStart" oninput="onScheduleTimeInput()" />
+        <div class="chip-select-wrap sch-quick-chips" id="schStartChips"></div>
+      </div>
+      <div class="form-row">
+        <label>종료</label>
+        <input type="time" id="schEnd" oninput="onScheduleTimeInput()" />
+        <div class="chip-select-wrap sch-quick-chips" id="schEndChips"></div>
+      </div>
+      <div class="form-row">
+        <label>사유 / 메모</label>
+        <input type="text" id="schMemo" placeholder="예: 출근, 병원, 약속" oninput="syncScheduleQuickChips()" />
+        <div class="chip-select-wrap sch-quick-chips" id="schMemoChips"></div>
+      </div>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('scheduleModal')">취소</button>
         <button class="btn btn-primary" onclick="saveSchedule()">저장</button>
@@ -448,6 +464,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
