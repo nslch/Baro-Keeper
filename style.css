@@ -27,30 +27,46 @@ body {
   max-width: 480px;
   margin: 0 auto;
   min-height: 100vh;
-  padding-bottom: 78px;
+  padding-bottom: 84px;
 }
 .topbar {
   position: sticky;
   top: 0;
   z-index: 20;
   background: var(--bg);
-  padding: 12px 14px;
+  padding: 10px 14px;
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   border-bottom: 1px solid var(--border);
 }
-.brand { font-size: 18px; font-weight: 900; }
-.topbar-actions { display: flex; gap: 6px; align-items: center; }
+.brand-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  color: var(--brown);
+  font-size: 17px;
+  font-weight: 900;
+  padding: 4px 6px 4px 2px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.brand-btn:active { background: var(--butter-soft); }
+.brand-icon { width: 26px; height: 26px; border-radius: 8px; object-fit: cover; border: 1px solid var(--tan); }
+.topbar-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
 .chip-btn {
   border: 1px solid var(--border);
   background: #fff;
   color: var(--brown);
   border-radius: 999px;
-  padding: 5px 10px;
+  padding: 5px 9px;
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
+  white-space: nowrap;
 }
 .user-chip { background: var(--butter-soft); border-color: var(--tan); }
 
@@ -66,6 +82,8 @@ body {
   margin-bottom: 12px;
   box-shadow: 0 3px 10px rgba(78, 54, 41, 0.05);
 }
+.clickable-card { cursor: pointer; transition: transform 0.08s ease; }
+.clickable-card:active { transform: scale(0.98); background: #FFFCF6; }
 .card-title {
   display: flex;
   justify-content: space-between;
@@ -95,21 +113,64 @@ body {
   cursor: pointer;
 }
 
+/* 홈 배너 + 배라 아이콘 버튼 */
 .status-banner {
   border-radius: 18px;
-  padding: 16px;
+  padding: 14px;
   margin-bottom: 12px;
   border: 1px solid var(--border);
 }
 .status-banner.safe { background: var(--green-soft); color: #20633B; }
 .status-banner.walk { background: var(--blue-soft); color: #245796; }
 .status-banner.alone { background: var(--red-soft); color: #962E2E; }
-
-.family-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
+.banner-main-row { display: flex; align-items: center; gap: 12px; }
+.baera-photo-btn {
+  position: relative;
+  border: 2px solid #fff;
+  background: #fff;
+  padding: 0;
+  border-radius: 18px;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  cursor: pointer;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
 }
+.baera-banner-icon { width: 100%; height: 100%; border-radius: 16px; object-fit: cover; display: block; }
+.baera-photo-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  background: #fff;
+  border-radius: 999px;
+  font-size: 12px;
+  padding: 2px 4px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
+}
+
+/* 큰 클리커 버튼 */
+.clicker-big-btn {
+  width: 100%;
+  border: 2px solid var(--tan);
+  background: linear-gradient(135deg, #FFF5DC 0%, #FFE4B0 100%);
+  color: var(--brown);
+  border-radius: 16px;
+  padding: 18px 16px;
+  font-size: 18px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  cursor: pointer;
+  box-shadow: 0 4px 0 #DFB26E;
+}
+.clicker-big-btn:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #DFB26E;
+}
+
+.family-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .member-card {
   display: flex;
   align-items: center;
@@ -126,11 +187,7 @@ body {
 .member-state.out { color: var(--orange); }
 .member-return { font-size: 10px; color: var(--brown-light); }
 
-.summary-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
+.summary-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .summary-box {
   background: #FFFCF6;
   border: 1px solid var(--border);
@@ -176,22 +233,17 @@ body {
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
+  white-space: nowrap;
 }
 .mini-btn.del { color: var(--red); border-color: #F5C6CB; background: var(--red-soft); }
 
-.badge {
-  display: inline-block;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 3px 8px;
-  border-radius: 999px;
-}
+.badge { display: inline-block; font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
 .badge-green { background: var(--green-soft); color: var(--green); }
 .badge-red { background: var(--red-soft); color: var(--red); }
 .badge-orange { background: var(--orange-soft); color: var(--orange); }
 .badge-blue { background: var(--blue-soft); color: var(--blue); }
 
-.cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 6px; }
 .cal-nav { display: flex; align-items: center; gap: 8px; }
 .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
 .cal-dow { text-align: center; font-size: 11px; font-weight: 800; color: var(--brown-light); padding-bottom: 4px; }
@@ -213,13 +265,8 @@ body {
 .cal-icons { font-size: 10px; line-height: 1.1; }
 .cal-count { font-size: 9px; font-weight: 800; color: var(--orange); }
 
-/* 주간 한 줄 캘린더 (구글 캘린더 스타일) */
-.week-strip-grid {
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-  text-align: center;
-}
+/* 주간 한 줄 캘린더 */
+.week-strip-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
 .week-strip-col {
   background: #FFFCF6;
   border: 1px solid var(--border);
@@ -253,12 +300,7 @@ body {
 .ws-chip.personal { background: var(--orange-soft); color: var(--orange); }
 .ws-more { font-size: 9px; color: var(--brown-light); font-weight: 700; }
 
-/* 선택형 칩 버튼 (자주 주는 간식 / 개수 / 사유) */
-.chip-select-wrap {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
+.chip-select-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
 .select-chip {
   border: 1px solid var(--border);
   background: #FFFCF6;
@@ -269,11 +311,7 @@ body {
   font-weight: 700;
   cursor: pointer;
 }
-.select-chip.active {
-  background: var(--brown);
-  color: #fff;
-  border-color: var(--brown);
-}
+.select-chip.active { background: var(--brown); color: #fff; border-color: var(--brown); }
 .fav-manage-chip {
   display: inline-flex;
   align-items: center;
@@ -285,14 +323,16 @@ body {
   font-size: 12px;
   font-weight: 700;
 }
-.fav-manage-chip button {
-  border: none;
-  background: transparent;
-  color: var(--red);
-  font-weight: 900;
-  cursor: pointer;
-  padding: 0 2px;
+.fav-manage-chip button { border: none; background: transparent; color: var(--red); font-weight: 900; cursor: pointer; padding: 0 2px; }
+
+.event-highlight {
+  background: var(--butter-soft);
+  border: 1px solid var(--tan);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
 }
+.event-highlight.warn { background: var(--red-soft); border-color: #F5C6CB; }
 
 .subtab-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
 .subtab-btn {
@@ -350,7 +390,7 @@ body {
   border-radius: 12px;
   cursor: pointer;
 }
-.nav-btn span { font-size: 18px; }
+.nav-btn span { font-size: 18px; line-height: 1.2; }
 .nav-btn.active { background: var(--butter-soft); color: var(--brown); font-weight: 900; }
 
 .modal-backdrop {
@@ -389,7 +429,7 @@ body {
 }
 .toast {
   position: fixed;
-  bottom: 84px;
+  bottom: 88px;
   left: 50%;
   transform: translateX(-50%);
   background: rgba(78, 54, 41, 0.94);
