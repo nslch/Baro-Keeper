@@ -7,6 +7,7 @@ const MEMBERS = ["아빠", "엄마", "찬희", "찬영이"];
 const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "찬영이": "👦" };
 const USER_KEY = "BaroKeeperUser";
 const CACHE_KEY = "BaroKeeperCache_v4";
+const SETTINGS_KEY = "BaroKeeperSettings";
 const PIN_SESSION_KEY = "BaroKeeperPinOk";
 // 가족 생일/생신 목록 (아빠는 음력 2월 9일 -> 양력 매핑표 사용)
 const DAD_LUNAR_2_9_SOLAR = {
@@ -89,6 +90,7 @@ const defaultSharedState = {
   favoriteSnacks: [...DEFAULT_FAV_SNACKS],
   rules: { ...DEFAULT_RULES },
   familyPin: "",
+  settingsUpdatedAt: 0,
   snacks: [],
   hospital: [],
   schedules: [],
@@ -139,6 +141,7 @@ function mergeState(rawObj) {
   merged.favoriteSnacks = Array.isArray(rawObj.favoriteSnacks) ? rawObj.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
   merged.rules = { ...DEFAULT_RULES, ...(rawObj.rules || {}) };
   merged.familyPin = String(rawObj.familyPin || "");
+  merged.settingsUpdatedAt = Number(rawObj.settingsUpdatedAt) || 0;
   merged.deletedIds = Array.isArray(rawObj.deletedIds) ? rawObj.deletedIds : [];
   merged.snacks = ensureIds(rawObj.snacks);
   merged.hospital = ensureIds(rawObj.hospital);
@@ -163,10 +166,69 @@ function mergeArrayById(localArr, remoteArr, deletedSet) {
   return Array.from(map.values());
 }
 
+function hasCustomSettings(obj) {
+  if (!obj || typeof obj !== "object") return false;
+  if (Number(obj.targetWeight) > 0 && Number(obj.targetWeight) !== DEFAULT_TARGET_WEIGHT) return true;
+  if (obj.photoAlbumUrl) return true;
+  if (obj.familyPin) return true;
+  if (Array.isArray(obj.favoriteSnacks) && JSON.stringify(obj.favoriteSnacks) !== JSON.stringify(DEFAULT_FAV_SNACKS)) return true;
+  if (obj.rules && Object.keys(DEFAULT_RULES).some(k => obj.rules[k] !== undefined && Number(obj.rules[k]) !== DEFAULT_RULES[k])) return true;
+  return false;
+}
+
+function saveSettingsBackup(src) {
+  try {
+    if (!src) return;
+    const backup = {
+      targetWeight: (Number(src.targetWeight) > 0) ? Number(src.targetWeight) : DEFAULT_TARGET_WEIGHT,
+      photoAlbumUrl: String(src.photoAlbumUrl || ""),
+      favoriteSnacks: Array.isArray(src.favoriteSnacks) ? src.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS],
+      rules: { ...DEFAULT_RULES, ...(src.rules || {}) },
+      familyPin: String(src.familyPin || ""),
+      settingsUpdatedAt: Number(src.settingsUpdatedAt) || 0
+    };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(backup));
+  } catch {}
+}
+
+function loadSettingsBackup() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function applySettingsFrom(target, src) {
+  if (!src || typeof src !== "object") return target;
+  const tw = parseFloat(src.targetWeight);
+  target.targetWeight = (!isNaN(tw) && tw > 0) ? tw : DEFAULT_TARGET_WEIGHT;
+  target.photoAlbumUrl = String(src.photoAlbumUrl || "");
+  target.favoriteSnacks = Array.isArray(src.favoriteSnacks) ? src.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
+  target.rules = { ...DEFAULT_RULES, ...(src.rules || {}) };
+  target.familyPin = String(src.familyPin || "");
+  target.settingsUpdatedAt = Number(src.settingsUpdatedAt) || 0;
+  return target;
+}
+
 function mergeStates(local, remote) {
   const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])].slice(-250));
   const newer = (local.updatedAt || 0) >= (remote.updatedAt || 0) ? local : remote;
   const result = mergeState(newer);
+  // 설정값은 일반 데이터(산책/간식 등) 갱신과 독립적으로 settingsUpdatedAt 기준으로 보호 병합
+  const localSetTs = Number(local.settingsUpdatedAt) || 0;
+  const remoteSetTs = Number(remote.settingsUpdatedAt) || 0;
+  if (localSetTs > remoteSetTs) {
+    applySettingsFrom(result, local);
+  } else if (remoteSetTs > localSetTs) {
+    applySettingsFrom(result, remote);
+  } else if (hasCustomSettings(local) && !hasCustomSettings(remote)) {
+    applySettingsFrom(result, local);
+  } else if (hasCustomSettings(remote) && !hasCustomSettings(local)) {
+    applySettingsFrom(result, remote);
+  }
+  result.settingsUpdatedAt = Math.max(localSetTs, remoteSetTs);
   result.deletedIds = Array.from(delSet);
   result.snacks = mergeArrayById(local.snacks, remote.snacks, delSet).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   result.hospital = mergeArrayById(local.hospital, remote.hospital, delSet).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -182,10 +244,39 @@ function mergeStates(local, remote) {
 
 function loadCache() {
   try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    return raw ? mergeState(JSON.parse(raw)) : structuredClone(defaultSharedState);
+    let raw = localStorage.getItem(CACHE_KEY);
+    // CACHE_KEY가 없으면 이전 버전 캐시 키(BaroKeeperCache*)에서 자동 복구
+    if (!raw) {
+      let best = null;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("BaroKeeperCache")) {
+          try {
+            const parsed = JSON.parse(localStorage.getItem(k) || "null");
+            if (parsed && (!best || (parsed.updatedAt || 0) > (best.updatedAt || 0))) best = parsed;
+          } catch {}
+        }
+      }
+      if (best) raw = JSON.stringify(best);
+    }
+    const loaded = raw ? mergeState(JSON.parse(raw)) : structuredClone(defaultSharedState);
+    const backup = loadSettingsBackup();
+    if (backup) {
+      const bkTs = Number(backup.settingsUpdatedAt) || 0;
+      const ldTs = Number(loaded.settingsUpdatedAt) || 0;
+      if (bkTs > ldTs || (bkTs === ldTs && hasCustomSettings(backup) && !hasCustomSettings(loaded))) {
+        applySettingsFrom(loaded, backup);
+      }
+    } else if (hasCustomSettings(loaded)) {
+      if (!loaded.settingsUpdatedAt) loaded.settingsUpdatedAt = loaded.updatedAt || Date.now();
+      saveSettingsBackup(loaded);
+    }
+    return loaded;
   } catch {
-    return structuredClone(defaultSharedState);
+    const fallback = structuredClone(defaultSharedState);
+    const backup = loadSettingsBackup();
+    if (backup) applySettingsFrom(fallback, backup);
+    return fallback;
   }
 }
 
@@ -193,6 +284,7 @@ async function saveState() {
   state.updatedAt = Date.now();
   state.version = (state.version || 0) + 1;
   localStorage.setItem(CACHE_KEY, JSON.stringify(state));
+  if (state.settingsUpdatedAt > 0 || hasCustomSettings(state)) saveSettingsBackup(state);
   if (!hasApi) return;
 
   isSaving = true;
@@ -208,6 +300,7 @@ async function saveState() {
       if (remote && (remote.updatedAt || 0) > lastSaveTs - 60000 && remote.version > (state.version - 1)) {
         state = mergeStates(state, mergeState(remote));
         localStorage.setItem(CACHE_KEY, JSON.stringify(state));
+        if (state.settingsUpdatedAt > 0 || hasCustomSettings(state)) saveSettingsBackup(state);
       }
     } catch {}
 
@@ -238,8 +331,15 @@ function syncFromCloud(showMsg = false) {
       btn.textContent = "🔄 동기화";
       const remote = resJson && resJson.data !== undefined ? resJson.data : resJson;
       if (remote && resJson.ok !== false) {
-        state = mergeState(remote);
+        const merged = mergeStates(state, mergeState(remote));
+        // 설정창을 열어 수정 중인 경우에는 입력 중인 간식 목록/설정값이 덮어써지지 않게 보호
+        const settingsOpen = document.getElementById("settingsModal")?.classList.contains("open");
+        if (settingsOpen) {
+          applySettingsFrom(merged, state);
+        }
+        state = merged;
         localStorage.setItem(CACHE_KEY, JSON.stringify(state));
+        if (state.settingsUpdatedAt > 0 || hasCustomSettings(state)) saveSettingsBackup(state);
         renderAll();
         checkPinLock();
         if (showMsg) toast("최신 가족 데이터로 동기화 완료!");
@@ -448,11 +548,15 @@ function addFavoriteSnack() {
   if (!Array.isArray(state.favoriteSnacks)) state.favoriteSnacks = [];
   if (state.favoriteSnacks.includes(name)) return toast("이미 등록된 간식입니다.");
   state.favoriteSnacks.push(name);
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
   input.value = "";
   renderFavSnackManageList();
 }
 function removeFavoriteSnack(idx) {
   state.favoriteSnacks.splice(idx, 1);
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
   renderFavSnackManageList();
 }
 
@@ -483,6 +587,8 @@ function saveSettings() {
     personalCost: Math.max(0, Number(document.getElementById("rulePersonalCost").value) || 0)
   };
   state.familyPin = document.getElementById("ruleFamilyPin").value.trim();
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
   if (state.familyPin) sessionStorage.setItem(PIN_SESSION_KEY, state.familyPin);
   addEventLog("설정 변경", "가족 규칙 및 설정을 저장했어요.");
   saveState(); closeModal("settingsModal"); renderAll();
@@ -670,6 +776,8 @@ function saveTargetWeight() {
   const val = parseFloat(document.getElementById("targetWeightInput").value);
   if (isNaN(val) || val <= 0 || val > 100) return toast("올바른 목표 몸무게를 입력해 주세요.");
   state.targetWeight = +val.toFixed(2);
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
   addEventLog("목표 체중", `배라 목표 체중을 ${formatKg(state.targetWeight)}kg으로 변경`);
   saveState(); closeModal("targetWeightModal"); renderAll();
   toast(`목표 몸무게 ${formatKg(state.targetWeight)}kg 설정 완료!`);
@@ -1167,37 +1275,48 @@ function renderAll() {
   const statuses = getCurrentMemberStatus();
   const homeMembers = MEMBERS.filter(m => !statuses[m].out);
   const withBaeraOut = MEMBERS.find(m => statuses[m].out && statuses[m].type === "withBaera");
-  const banner = document.getElementById("homeBanner"), locRow = document.getElementById("homeLocRow");
+  const banner = document.getElementById("homeBanner");
+  const locRow = document.getElementById("homeLocRow");
+  const locPill = document.getElementById("homeLocationPill");
+  const locRefreshBtn = document.getElementById("homeLocRefreshBtn");
   banner.className = "status-banner";
+  locRow.style.display = "flex";
   if (state.activeWalk) {
     banner.classList.add("walk");
     document.getElementById("homeBannerTitle").textContent = `지금 ${state.activeWalk.who}와 산책 중이에요!`;
     document.getElementById("homeBannerSub").textContent = `배라 아이콘을 눌러 사진을 확인하세요`;
-    locRow.style.display = "flex";
-    document.getElementById("homeLocationPill").textContent = `📍 ${state.lastAddress || "현재 위치 확인 중..."}`;
+    locPill.className = "badge badge-blue";
+    locPill.textContent = `📍 배라 위치: ${state.lastAddress || "현재 위치 확인 중..."}`;
+    if (locRefreshBtn) locRefreshBtn.style.display = "inline-block";
   } else if (withBaeraOut) {
     banner.classList.add("walk");
     document.getElementById("homeBannerTitle").textContent = `지금 ${withBaeraOut}와 외출 중이에요!`;
     document.getElementById("homeBannerSub").textContent = `${statuses[withBaeraOut].returnTime} 귀가 예정`;
-    locRow.style.display = "flex";
-    document.getElementById("homeLocationPill").textContent = `📍 ${state.lastAddress || "외출 위치 확인 중..."}`;
+    locPill.className = "badge badge-blue";
+    locPill.textContent = `📍 배라 위치: ${state.lastAddress || "외출 위치 확인 중..."}`;
+    if (locRefreshBtn) locRefreshBtn.style.display = "inline-block";
   } else if (homeMembers.length > 0) {
     banner.classList.add("safe");
-    document.getElementById("homeBannerTitle").textContent = `집에 ${homeMembers.join(", ")}와 함께 있어요!`;
+    const companionText = homeMembers.length === MEMBERS.length ? "온 가족과" : `${homeMembers.join(", ")}와`;
+    document.getElementById("homeBannerTitle").textContent = `집에 ${companionText} 함께 있어요!`;
     document.getElementById("homeBannerSub").textContent = `왼쪽 배라 아이콘을 누르면 구글 포토로 이동해요`;
-    locRow.style.display = "none";
+    locPill.className = "badge badge-green";
+    locPill.textContent = `📍 배라 위치: 집`;
+    if (locRefreshBtn) locRefreshBtn.style.display = "none";
   } else {
     banner.classList.add("alone");
     document.getElementById("homeBannerTitle").textContent = `혼자 집을 지키고 있어요`;
     document.getElementById("homeBannerSub").textContent = `빨리 돌아와 주세요!`;
-    locRow.style.display = "none";
+    locPill.className = "badge badge-red";
+    locPill.textContent = `📍 배라 위치: 집 (혼자)`;
+    if (locRefreshBtn) locRefreshBtn.style.display = "none";
   }
 
   document.getElementById("familyGrid").innerHTML = MEMBERS.map(m => {
     const st = statuses[m];
     return `<div class="member-card"><div class="member-icon">${MEMBER_ICONS[m]}</div>
       <div><div class="member-name">${m}</div>
-      <div class="member-state ${st.out ? "out" : "home"}">${st.out ? "외출 중" : "재택"}</div>
+      <div class="member-state ${st.out ? "out" : "home"}">${st.out ? "외출 중" : "집"}</div>
       ${st.out ? `<div class="member-return">${esc(st.returnTime)} 귀가 예정</div>` : ""}</div></div>`;
   }).join("");
 
@@ -1322,7 +1441,7 @@ function runSplashScreen() {
 
 // 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=7");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=8");
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();

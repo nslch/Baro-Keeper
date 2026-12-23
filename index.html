@@ -14,13 +14,23 @@
   <link rel="manifest" href="manifest.json?v=5" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=8" />
 </head>
 <body>
   <!-- 스플래시 화면 레이어 -->
   <div id="splash-screen" class="splash-screen">
-    <div class="splash-content">
-      <img src="splash.png?v=6" alt="배라 지킴이" class="splash-img" />
+    <div class="splash-frame">
+      <img src="splash.jpg?v=8" alt="배라 지킴이" class="splash-img" />
+      <div class="splash-progress-wrap" aria-hidden="true">
+        <div class="splash-progress-track">
+          <div class="splash-progress-fill"></div>
+        </div>
+        <div class="splash-bone">
+          <svg viewBox="0 0 64 40" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18.5 14.5 C16 9.5 8.5 10.5 8.5 16.5 C5 19 6 26.5 12 27.5 C14.5 32.5 22 30.5 22 25 L42 25 C42 30.5 49.5 32.5 52 27.5 C58 26.5 59 19 55.5 16.5 C55.5 10.5 48 9.5 45.5 14.5 Z" fill="#FDF7E9" stroke="#9A6E44" stroke-width="3.2" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      </div>
       <audio id="barkAudio" src="bark.mp3?v=7" preload="auto" playsinline></audio>
     </div>
   </div>
@@ -89,13 +99,13 @@
               <span class="baera-photo-badge">📸</span>
             </button>
             <div style="flex:1; min-width:0;">
-              <div id="homeBannerTitle" style="font-size:16px; font-weight:900;">배라 상태를 불러오는 중...</div>
-              <div id="homeBannerSub" style="font-size:12px; opacity:0.9; margin-top:4px;"></div>
+              <div id="homeBannerTitle" class="banner-title">배라 상태를 불러오는 중...</div>
+              <div id="homeBannerSub" class="banner-sub"></div>
             </div>
           </div>
-          <div id="homeLocRow" style="display:none; margin-top:10px; align-items:center; justify-content:space-between; gap:6px;">
-            <span id="homeLocationPill" class="badge badge-blue" style="text-align:left;">📍 위치 확인 중...</span>
-            <button class="mini-btn" onclick="updateCurrentLocation()">위치 갱신</button>
+          <div id="homeLocRow" style="display:flex; margin-top:10px; align-items:center; justify-content:space-between; gap:6px;">
+            <span id="homeLocationPill" class="badge badge-blue" style="text-align:left;">📍 집</span>
+            <button class="mini-btn" id="homeLocRefreshBtn" onclick="updateCurrentLocation()" style="display:none;">위치 갱신</button>
           </div>
         </div>
 
@@ -107,9 +117,10 @@
           </button>
         </div>
 
-        <div class="card">
+        <div class="card clickable-card" onclick="switchTab('calendar')">
           <div class="card-title">
             <span>👨‍👩‍👧‍👦 우리 가족 현재 위치</span>
+            <span class="list-sub">외출 캘린더 ›</span>
           </div>
           <div class="family-grid" id="familyGrid"></div>
         </div>
@@ -437,6 +448,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

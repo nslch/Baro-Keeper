@@ -123,15 +123,32 @@ body {
 .status-banner.safe { background: var(--green-soft); color: #20633B; }
 .status-banner.walk { background: var(--blue-soft); color: #245796; }
 .status-banner.alone { background: var(--red-soft); color: #962E2E; }
-.banner-main-row { display: flex; align-items: center; gap: 12px; }
+.banner-main-row { display: flex; align-items: center; gap: 10px; }
+.banner-title {
+  font-size: clamp(12.5px, 3.6vw, 15px);
+  font-weight: 900;
+  letter-spacing: -0.35px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.banner-sub {
+  font-size: 12px;
+  opacity: 0.9;
+  margin-top: 4px;
+}
+#homeLocationPill {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
 .baera-photo-btn {
   position: relative;
   border: 2px solid #fff;
   background: #fff;
   padding: 0;
-  border-radius: 18px;
-  width: 64px;
-  height: 64px;
+  border-radius: 16px;
+  width: 56px;
+  height: 56px;
   flex-shrink: 0;
   cursor: pointer;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.12);
@@ -458,17 +475,72 @@ body {
   opacity: 0;
   pointer-events: none;
 }
-.splash-content {
-  width: 100%;
-  max-width: 480px;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.splash-frame {
+  position: relative;
+  width: min(100vw, 480px, calc(100vh * 9 / 16));
+  width: min(100vw, 480px, calc(100dvh * 9 / 16));
+  aspect-ratio: 9 / 16;
   background: #FAF3E6;
+  overflow: hidden;
 }
 .splash-img {
   width: 100%;
   height: 100%;
   object-fit: cover;
+  display: block;
+}
+.splash-progress-wrap {
+  position: absolute;
+  left: 19.7%;
+  width: 60.6%;
+  top: 83.67%;
+  height: 2.53%;
+  pointer-events: none;
+}
+.splash-progress-track {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: #FFFBF2;
+  border: 2px solid #DDB990;
+  box-shadow: inset 0 1px 2px rgba(154, 110, 68, 0.12);
+  overflow: hidden;
+}
+.splash-progress-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #F3D5AE 0%, #E7BA85 100%);
+  animation: splashBarFill 1.85s cubic-bezier(0.25, 0.6, 0.35, 1) forwards;
+}
+.splash-bone {
+  position: absolute;
+  top: 50%;
+  left: 0%;
+  width: 16.5%;
+  max-width: 52px;
+  min-width: 34px;
+  transform: translate(-50%, -50%) rotate(-20deg);
+  filter: drop-shadow(0 2px 2px rgba(120, 82, 48, 0.2));
+  animation:
+    splashBoneMove 1.85s cubic-bezier(0.25, 0.6, 0.35, 1) forwards,
+    splashBoneWiggle 0.55s ease-in-out infinite alternate;
+}
+.splash-bone svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+@keyframes splashBarFill {
+  0% { width: 4%; }
+  100% { width: 100%; }
+}
+@keyframes splashBoneMove {
+  0% { left: 4%; }
+  100% { left: 96%; }
+}
+@keyframes splashBoneWiggle {
+  from { transform: translate(-50%, -50%) rotate(-24deg); }
+  to { transform: translate(-50%, -50%) rotate(-12deg); }
 }
