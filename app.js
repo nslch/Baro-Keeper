@@ -1,5 +1,5 @@
 // ★ Apps Script [배포] → [배포 관리]의 웹 앱 URL을 아래 따옴표 안에 붙여넣으세요!
-const API_URL = "여기에_Apps_Script_배포_URL_붙여넣기";
+const API_URL = "https://script.google.com/macros/s/AKfycbw1ySt9GCP5f7zO81kGQOYO3QSWwHmAIxzqwMvPD96KVRA3eplXrCU-YyNXXAUKJ_M/exec";
 
 const MEMBERS = ["아빠", "엄마", "찬희", "찬영이"];
 const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "찬영이": "👦" };
