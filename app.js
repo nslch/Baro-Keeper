@@ -30,6 +30,9 @@ const FAMILY_BIRTHDAYS = [
   { name: "배라 생일", month: 10, day: 14, isLunar: false, icon: "🐶" }
 ];
 const DEFAULT_TARGET_WEIGHT = 7.0;
+const DEFAULT_TARGET_GIRTH = 0;
+const CARD_LONG_CM = 8.56;
+const CARD_SHORT_CM = 5.40;
 const DEFAULT_FAV_SNACKS = ["닭가슴살 져키", "덴탈껌", "고구마 큐브", "트릿"];
 const DEFAULT_RULES = {
   walkBase: 30,
@@ -86,6 +89,9 @@ const defaultSharedState = {
   weight: { value: 0, date: "" },
   weightHistory: [],
   targetWeight: DEFAULT_TARGET_WEIGHT,
+  girth: { value: 0, date: "", method: "" },
+  girthHistory: [],
+  targetGirth: DEFAULT_TARGET_GIRTH,
   photoAlbumUrl: "",
   favoriteSnacks: [...DEFAULT_FAV_SNACKS],
   rules: { ...DEFAULT_RULES },
@@ -137,6 +143,9 @@ function mergeState(rawObj) {
   merged.weight = { ...base.weight, ...(rawObj.weight || {}) };
   const tw = parseFloat(rawObj.targetWeight);
   merged.targetWeight = (!isNaN(tw) && tw > 0) ? tw : DEFAULT_TARGET_WEIGHT;
+  merged.girth = { ...base.girth, ...(rawObj.girth || {}) };
+  const tg = parseFloat(rawObj.targetGirth);
+  merged.targetGirth = (!isNaN(tg) && tg > 0) ? tg : DEFAULT_TARGET_GIRTH;
   merged.photoAlbumUrl = String(rawObj.photoAlbumUrl || "");
   merged.favoriteSnacks = Array.isArray(rawObj.favoriteSnacks) ? rawObj.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
   merged.rules = { ...DEFAULT_RULES, ...(rawObj.rules || {}) };
@@ -150,6 +159,10 @@ function mergeState(rawObj) {
   merged.weightHistory = ensureIds(rawObj.weightHistory);
   if (merged.weightHistory.length === 0 && merged.weight.value > 0 && merged.weight.date) {
     merged.weightHistory.push({ id: `init_${merged.weight.date}`, date: merged.weight.date, value: merged.weight.value, updatedAt: Date.now() });
+  }
+  merged.girthHistory = ensureIds(rawObj.girthHistory);
+  if (merged.girthHistory.length === 0 && merged.girth.value > 0 && merged.girth.date) {
+    merged.girthHistory.push({ id: `init_g_${merged.girth.date}`, date: merged.girth.date, value: merged.girth.value, method: merged.girth.method || "manual", updatedAt: Date.now() });
   }
   merged.pointLogs = ensureIds(rawObj.pointLogs);
   merged.eventLogs = ensureIds(rawObj.eventLogs);
@@ -169,6 +182,7 @@ function mergeArrayById(localArr, remoteArr, deletedSet) {
 function hasCustomSettings(obj) {
   if (!obj || typeof obj !== "object") return false;
   if (Number(obj.targetWeight) > 0 && Number(obj.targetWeight) !== DEFAULT_TARGET_WEIGHT) return true;
+  if (Number(obj.targetGirth) > 0) return true;
   if (obj.photoAlbumUrl) return true;
   if (obj.familyPin) return true;
   if (Array.isArray(obj.favoriteSnacks) && JSON.stringify(obj.favoriteSnacks) !== JSON.stringify(DEFAULT_FAV_SNACKS)) return true;
@@ -181,6 +195,7 @@ function saveSettingsBackup(src) {
     if (!src) return;
     const backup = {
       targetWeight: (Number(src.targetWeight) > 0) ? Number(src.targetWeight) : DEFAULT_TARGET_WEIGHT,
+      targetGirth: (Number(src.targetGirth) > 0) ? Number(src.targetGirth) : DEFAULT_TARGET_GIRTH,
       photoAlbumUrl: String(src.photoAlbumUrl || ""),
       favoriteSnacks: Array.isArray(src.favoriteSnacks) ? src.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS],
       rules: { ...DEFAULT_RULES, ...(src.rules || {}) },
@@ -204,6 +219,8 @@ function applySettingsFrom(target, src) {
   if (!src || typeof src !== "object") return target;
   const tw = parseFloat(src.targetWeight);
   target.targetWeight = (!isNaN(tw) && tw > 0) ? tw : DEFAULT_TARGET_WEIGHT;
+  const tg = parseFloat(src.targetGirth);
+  target.targetGirth = (!isNaN(tg) && tg > 0) ? tg : DEFAULT_TARGET_GIRTH;
   target.photoAlbumUrl = String(src.photoAlbumUrl || "");
   target.favoriteSnacks = Array.isArray(src.favoriteSnacks) ? src.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
   target.rules = { ...DEFAULT_RULES, ...(src.rules || {}) };
@@ -235,6 +252,7 @@ function mergeStates(local, remote) {
   result.schedules = mergeArrayById(local.schedules, remote.schedules, delSet);
   result.walks = mergeArrayById(local.walks, remote.walks, delSet).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
   result.weightHistory = mergeArrayById(local.weightHistory, remote.weightHistory, delSet).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.updatedAt || 0) - (b.updatedAt || 0));
+  result.girthHistory = mergeArrayById(local.girthHistory, remote.girthHistory, delSet).sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.updatedAt || 0) - (b.updatedAt || 0));
   result.pointLogs = mergeArrayById(local.pointLogs, remote.pointLogs, delSet).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 200);
   result.eventLogs = mergeArrayById(local.eventLogs, remote.eventLogs, delSet).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 100);
   result.version = Math.max(local.version || 0, remote.version || 0) + 1;
@@ -563,6 +581,7 @@ function removeFavoriteSnack(idx) {
 function openSettingsModal() {
   const r = state.rules || DEFAULT_RULES;
   document.getElementById("ruleTargetWeight").value = formatKg(state.targetWeight || DEFAULT_TARGET_WEIGHT);
+  document.getElementById("ruleTargetGirth").value = Number(state.targetGirth) > 0 ? Number(state.targetGirth).toFixed(1) : "";
   document.getElementById("rulePhotoAlbumUrl").value = state.photoAlbumUrl || "";
   document.getElementById("newFavSnackInput").value = "";
   renderFavSnackManageList();
@@ -578,6 +597,10 @@ function openSettingsModal() {
 function saveSettings() {
   const tw = parseFloat(document.getElementById("ruleTargetWeight").value);
   if (!isNaN(tw) && tw > 0 && tw <= 100) state.targetWeight = +tw.toFixed(2);
+  const tgRaw = document.getElementById("ruleTargetGirth").value.trim();
+  const tg = parseFloat(tgRaw);
+  if (!tgRaw) state.targetGirth = 0;
+  else if (!isNaN(tg) && tg >= 10 && tg <= 150) state.targetGirth = +tg.toFixed(1);
   state.photoAlbumUrl = document.getElementById("rulePhotoAlbumUrl").value.trim();
   state.rules = {
     walkBase: Math.max(0, Number(document.getElementById("ruleWalkBase").value) || 0),
@@ -699,14 +722,32 @@ function openRankingModal() {
 
 
 /* ==========================================================================
-   [08. 배라 상태 - 몸무게 & 홈 목표 몸무게 요약 & 간식 CRUD]
+   [08. 배라 상태 - 몸무게 & 배 둘레(카메라 측정) & 그래프 & 간식 CRUD]
    ========================================================================== */
+let healthChartView = "both";
+
+function setHealthChartView(mode) {
+  healthChartView = (mode === "weight" || mode === "girth") ? mode : "both";
+  const wWrap = document.getElementById("weightChartWrap");
+  const gWrap = document.getElementById("girthChartWrap");
+  if (wWrap) wWrap.style.display = (healthChartView === "both" || healthChartView === "weight") ? "block" : "none";
+  if (gWrap) gWrap.style.display = (healthChartView === "both" || healthChartView === "girth") ? "block" : "none";
+  const tabMap = { both: "chartTabBoth", weight: "chartTabWeight", girth: "chartTabGirth" };
+  Object.entries(tabMap).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("active", k === healthChartView);
+  });
+}
+
 function renderHomeWeightCard(targetW) {
   const box = document.getElementById("homeWeightCard");
   if (!box) return;
   const targetLabel = formatKg(targetW);
   const hasWeight = state.weight && state.weight.value > 0;
   const curW = hasWeight ? Number(state.weight.value) : 0;
+  const hasGirth = state.girth && state.girth.value > 0;
+  const curG = hasGirth ? Number(state.girth.value) : 0;
+  const targetG = Number(state.targetGirth) > 0 ? Number(state.targetGirth) : 0;
   const badge = !hasWeight
     ? `<span class="badge badge-blue">측정 전</span>`
     : curW > targetW
@@ -714,12 +755,71 @@ function renderHomeWeightCard(targetW) {
       : `<span class="badge badge-green">정상 범위</span>`;
 
   box.innerHTML = `
-    <div class="card-title"><span>⚖️ 배라 목표 몸무게</span>${badge}</div>
-    <div class="summary-row">
-      <div class="summary-box"><div class="label">현재 체중</div><div class="val">${hasWeight ? curW.toFixed(2) + "kg" : "-"}</div></div>
-      <div class="summary-box"><div class="label">목표 체중</div><div class="val">${targetLabel}kg</div></div>
-      <div class="summary-box"><div class="label">차이</div><div class="val">${hasWeight ? (curW > targetW ? "+" : "") + (curW - targetW).toFixed(2) + "kg" : "-"}</div></div>
+    <div class="card-title"><span>📊 배라 체형 · 건강</span>${badge}</div>
+    <div class="home-metric-grid">
+      <div class="home-metric-box hm-weight">
+        <div class="hm-label">⚖️ 몸무게</div>
+        <div class="hm-val">${hasWeight ? curW.toFixed(2) + " kg" : "- kg"}</div>
+        <div class="hm-sub">목표 ${targetLabel}kg${hasWeight ? ` (${curW > targetW ? "+" : ""}${(curW - targetW).toFixed(2)})` : ""}</div>
+      </div>
+      <div class="home-metric-box hm-girth">
+        <div class="hm-label">📏 배 둘레</div>
+        <div class="hm-val">${hasGirth ? curG.toFixed(1) + " cm" : "- cm"}</div>
+        <div class="hm-sub">${targetG > 0 ? `목표 ${targetG.toFixed(1)}cm` : (hasGirth && state.girth.date ? esc(state.girth.date) : "카메라 측정 가능")}</div>
+      </div>
     </div>`;
+}
+
+function buildMetricLineSvg({ data, target, unit, color, gradId, emptyMsg, decimals }) {
+  if (!data.length) return `<div class="list-sub" style="padding:14px 4px; text-align:center;">${emptyMsg}</div>`;
+  const W = 340, H = 152, padX = 28, padTop = 24, padBot = 24;
+  const vals = data.map(d => Number(d.value));
+  const refs = target > 0 ? [...vals, target] : vals;
+  const padVal = Math.max(unit === "cm" ? 1.5 : 0.4, (Math.max(...refs) - Math.min(...refs)) * 0.25);
+  const minV = Math.min(...refs) - padVal;
+  const maxV = Math.max(...refs) + padVal;
+  const range = Math.max(unit === "cm" ? 1.0 : 0.5, maxV - minV);
+  const toX = (i) => data.length === 1 ? W / 2 : padX + (i / (data.length - 1)) * (W - padX * 2);
+  const toY = (v) => H - padBot - ((v - minV) / range) * (H - padTop - padBot);
+
+  const linePts = data.map((d, i) => `${toX(i).toFixed(1)},${toY(Number(d.value)).toFixed(1)}`).join(" ");
+  const areaPts = data.length > 1
+    ? `${toX(0).toFixed(1)},${(H - padBot).toFixed(1)} ${linePts} ${toX(data.length - 1).toFixed(1)},${(H - padBot).toFixed(1)}`
+    : "";
+
+  const gridLines = [0, 0.5, 1].map(t => {
+    const gy = (padTop + t * (H - padTop - padBot)).toFixed(1);
+    return `<line x1="${padX - 8}" y1="${gy}" x2="${W - padX + 8}" y2="${gy}" stroke="#E7DCC9" stroke-width="0.9" />`;
+  }).join("");
+
+  const targetLine = target > 0 ? (() => {
+    const ty = toY(target).toFixed(1);
+    return `<line x1="${padX - 6}" y1="${ty}" x2="${W - padX + 6}" y2="${ty}" stroke="#2F6FD1" stroke-dasharray="4 3" stroke-width="1.2" />
+      <text x="${W - padX + 4}" y="${Number(ty) - 4}" text-anchor="end" font-size="9" fill="#2F6FD1" font-weight="700">목표 ${target.toFixed(decimals)}${unit}</text>`;
+  })() : "";
+
+  const dots = data.map((d, i) => {
+    const x = toX(i).toFixed(1), y = toY(Number(d.value)).toFixed(1);
+    return `
+      <circle cx="${x}" cy="${y}" r="4.5" fill="${color}" stroke="#FFFFFF" stroke-width="2" />
+      <text x="${x}" y="${Number(y) - 9}" text-anchor="middle" font-size="9.5" fill="#3A2A20" font-weight="800">${Number(d.value).toFixed(decimals)}</text>
+      <text x="${x}" y="${H - 7}" text-anchor="middle" font-size="9" fill="#735F52">${esc((d.date || "").slice(5))}</text>`;
+  }).join("");
+
+  return `
+    <svg viewBox="0 0 ${W} ${H}" class="weight-chart-svg">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${color}" stop-opacity="0.26" />
+          <stop offset="100%" stop-color="${color}" stop-opacity="0.02" />
+        </linearGradient>
+      </defs>
+      ${gridLines}
+      ${targetLine}
+      ${data.length > 1 ? `<polygon fill="url(#${gradId})" points="${areaPts}" />` : ""}
+      ${data.length > 1 ? `<polyline fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${linePts}" />` : ""}
+      ${dots}
+    </svg>`;
 }
 
 function renderWeightChart(targetW) {
@@ -729,43 +829,541 @@ function renderWeightChart(targetW) {
     .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.updatedAt || 0) - (b.updatedAt || 0))
     .slice(-12);
 
-  if (!data.length) {
-    box.innerHTML = `<div class="list-sub">몸무게를 측정하면 변화 추세 그래프가 그려집니다.</div>`;
-    listEl.innerHTML = "";
-    return;
-  }
-
-  const W = 340, H = 140, padX = 28, padY = 20;
-  const vals = data.map(d => Number(d.value));
-  const minV = Math.min(...vals, targetW) - 0.5;
-  const maxV = Math.max(...vals, targetW) + 0.5;
-  const range = Math.max(0.5, maxV - minV);
-  const toX = (i) => data.length === 1 ? W / 2 : padX + (i / (data.length - 1)) * (W - padX * 2);
-  const toY = (v) => H - padY - ((v - minV) / range) * (H - padY * 2);
-  const pts = data.map((d, i) => `${toX(i).toFixed(1)},${toY(Number(d.value)).toFixed(1)}`).join(" ");
-  const targetY = toY(targetW).toFixed(1);
-
-  const circles = data.map((d, i) => {
-    const x = toX(i).toFixed(1), y = toY(Number(d.value)).toFixed(1);
-    return `
-      <circle cx="${x}" cy="${y}" r="4" fill="#E58E35" stroke="#fff" stroke-width="1.5" />
-      <text x="${x}" y="${Number(y) - 8}" text-anchor="middle" font-size="9" fill="#4E3629" font-weight="bold">${Number(d.value).toFixed(1)}</text>
-      <text x="${x}" y="${H - 5}" text-anchor="middle" font-size="9" fill="#8C6D58">${esc((d.date || "").slice(5))}</text>`;
-  }).join("");
-
-  box.innerHTML = `
-    <svg viewBox="0 0 ${W} ${H}" class="weight-chart-svg">
-      <line x1="${padX}" y1="${targetY}" x2="${W - padX}" y2="${targetY}" stroke="#4E8AD8" stroke-dasharray="4 3" stroke-width="1.2" />
-      <text x="${W - padX}" y="${Number(targetY) - 4}" text-anchor="end" font-size="9" fill="#4E8AD8" font-weight="bold">목표 ${formatKg(targetW)}kg</text>
-      ${data.length > 1 ? `<polyline fill="none" stroke="#E58E35" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" points="${pts}" />` : ""}
-      ${circles}
-    </svg>`;
+  box.innerHTML = buildMetricLineSvg({
+    data,
+    target: targetW,
+    unit: "kg",
+    color: "#D97A22",
+    gradId: "weightAreaGrad",
+    emptyMsg: "몸무게를 측정하면 변화 추세 그래프가 그려집니다.",
+    decimals: 1
+  });
 
   listEl.innerHTML = [...data].reverse().slice(0, 5).map(w => `
     <div class="list-item">
       <div><strong>${Number(w.value).toFixed(2)} kg</strong> <span class="list-sub">· ${esc(w.date)}</span></div>
       <button class="mini-btn del" onclick="deleteWeightEntry('${esc(w.id)}')">삭제</button>
     </div>`).join("");
+}
+
+function renderGirthChart(targetG) {
+  const box = document.getElementById("girthChartBox");
+  const listEl = document.getElementById("girthHistoryList");
+  if (!box || !listEl) return;
+  const data = [...(state.girthHistory || [])]
+    .sort((a, b) => (a.date || "").localeCompare(b.date || "") || (a.updatedAt || 0) - (b.updatedAt || 0))
+    .slice(-12);
+
+  box.innerHTML = buildMetricLineSvg({
+    data,
+    target: targetG,
+    unit: "cm",
+    color: "#1D7A64",
+    gradId: "girthAreaGrad",
+    emptyMsg: "카메라나 줄자로 배 둘레를 재면 변화 그래프가 그려집니다.",
+    decimals: 1
+  });
+
+  listEl.innerHTML = [...data].reverse().slice(0, 5).map(g => {
+    const methodBadge = g.method === "camera"
+      ? `<span class="badge badge-teal" style="padding:2px 7px; font-size:10px;">📷 카메라</span>`
+      : `<span class="badge badge-orange" style="padding:2px 7px; font-size:10px;">✏️ 줄자</span>`;
+    return `
+      <div class="list-item">
+        <div>
+          <strong>${Number(g.value).toFixed(1)} cm</strong> ${methodBadge}
+          <div class="list-sub">${esc(g.date)}${g.memo ? " · " + esc(g.memo) : ""}${g.widthCm ? ` · 폭 ${Number(g.widthCm).toFixed(1)}cm 기준` : ""}</div>
+        </div>
+        <button class="mini-btn del" onclick="deleteGirthEntry('${esc(g.id)}')">삭제</button>
+      </div>`;
+  }).join("");
+}
+
+function openTargetGirthModal() {
+  document.getElementById("targetGirthInput").value = Number(state.targetGirth) > 0 ? Number(state.targetGirth).toFixed(1) : "";
+  openModal("targetGirthModal");
+}
+function saveTargetGirth() {
+  const raw = document.getElementById("targetGirthInput").value.trim();
+  if (!raw) {
+    state.targetGirth = 0;
+  } else {
+    const val = parseFloat(raw);
+    if (isNaN(val) || val < 10 || val > 150) return toast("올바른 목표 배 둘레(10~150cm)를 입력해 주세요.");
+    state.targetGirth = +val.toFixed(1);
+  }
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
+  addEventLog("목표 배 둘레", state.targetGirth > 0 ? `목표 배 둘레를 ${state.targetGirth.toFixed(1)}cm로 설정` : "목표 배 둘레 해제");
+  saveState(); closeModal("targetGirthModal"); renderAll();
+  toast(state.targetGirth > 0 ? `목표 배 둘레 ${state.targetGirth.toFixed(1)}cm 설정 완료!` : "목표 배 둘레를 해제했어요.");
+}
+
+function openGirthManualModal() {
+  document.getElementById("girthManualValue").value = state.girth && state.girth.value > 0 ? Number(state.girth.value).toFixed(1) : "";
+  document.getElementById("girthManualMemo").value = "";
+  openModal("girthManualModal");
+}
+function saveManualGirth() {
+  const val = parseFloat(document.getElementById("girthManualValue").value);
+  if (isNaN(val) || val < 10 || val > 150) return toast("올바른 배 둘레(10~150cm)를 입력해 주세요.");
+  const rounded = +val.toFixed(1);
+  const memo = document.getElementById("girthManualMemo").value.trim();
+  const date = todayStr();
+  state.girth = { value: rounded, date, method: "manual" };
+  state.girthHistory.push({ id: makeId(), date, value: rounded, method: "manual", memo, updatedAt: Date.now() });
+  addEventLog("배 둘레 기록", `${rounded.toFixed(1)}cm (줄자 직접 입력)`);
+  saveState(); closeModal("girthManualModal"); renderAll();
+  toast(`배 둘레 ${rounded.toFixed(1)}cm 기록 완료!`);
+}
+function deleteGirthEntry(id) {
+  if (!confirm("이 배 둘레 기록을 삭제할까요?")) return;
+  state.girthHistory = state.girthHistory.filter(x => x.id !== id);
+  state.deletedIds.push(id);
+  const last = [...state.girthHistory].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0))[0];
+  state.girth = last ? { value: last.value, date: last.date, method: last.method || "manual" } : { value: 0, date: "", method: "" };
+  saveState(); renderAll();
+}
+
+/* ---------- 카메라 배 둘레 근사치 측정 (신용카드 ISO ID-1 기준 + 확대 돋보기) ---------- */
+const girthWiz = {
+  step: 0,
+  photoCanvas: null,
+  photoUrl: null,
+  cardRefCm: CARD_LONG_CM,
+  shapeFactor: 1.0,
+  cardPts: [{ x: 0.34, y: 0.35 }, { x: 0.66, y: 0.35 }],
+  bellyPts: [{ x: 0.22, y: 0.62 }, { x: 0.78, y: 0.62 }],
+  activeHandle: null, // { group: 'card'|'belly', idx: 0|1 }
+  dragging: false,
+  computedWidthCm: 0,
+  computedGirthCm: 0,
+  bound: false
+};
+
+function openGirthMeasureModal() {
+  resetGirthWizard();
+  openModal("girthMeasureModal");
+}
+
+function closeGirthMeasureModal() {
+  releaseGirthPhoto();
+  closeModal("girthMeasureModal");
+}
+
+function releaseGirthPhoto() {
+  if (girthWiz.photoUrl) {
+    try { URL.revokeObjectURL(girthWiz.photoUrl); } catch {}
+    girthWiz.photoUrl = null;
+  }
+  girthWiz.photoCanvas = null;
+  girthWiz.activeHandle = null;
+  girthWiz.dragging = false;
+  const cam = document.getElementById("girthCameraInput");
+  const gal = document.getElementById("girthGalleryInput");
+  if (cam) cam.value = "";
+  if (gal) gal.value = "";
+}
+
+function resetGirthWizard() {
+  releaseGirthPhoto();
+  girthWiz.step = 0;
+  girthWiz.cardRefCm = CARD_LONG_CM;
+  girthWiz.shapeFactor = 1.0;
+  girthWiz.cardPts = [{ x: 0.34, y: 0.34 }, { x: 0.66, y: 0.34 }];
+  girthWiz.bellyPts = [{ x: 0.22, y: 0.62 }, { x: 0.78, y: 0.62 }];
+  girthWiz.computedWidthCm = 0;
+  girthWiz.computedGirthCm = 0;
+  const memoEl = document.getElementById("girthMeasureMemo");
+  if (memoEl) memoEl.value = "";
+  document.getElementById("cardRefLongBtn")?.classList.add("active");
+  document.getElementById("cardRefShortBtn")?.classList.remove("active");
+  document.querySelectorAll("#girthShapeChips .select-chip").forEach(c => {
+    c.classList.toggle("active", Number(c.dataset.factor) === 1.0);
+  });
+  setGirthWizardStep(0);
+}
+
+function handleGirthPhotoSelect(event) {
+  const file = event.target && event.target.files && event.target.files[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/")) return toast("이미지 파일만 선택할 수 있어요.");
+
+  releaseGirthPhoto();
+  const loadIntoCanvas = (source, sw, sh) => {
+    const maxDim = 1200;
+    const scale = Math.min(1, maxDim / Math.max(sw, sh));
+    const dw = Math.max(1, Math.round(sw * scale));
+    const dh = Math.max(1, Math.round(sh * scale));
+    const off = document.createElement("canvas");
+    off.width = dw;
+    off.height = dh;
+    const octx = off.getContext("2d");
+    octx.drawImage(source, 0, 0, dw, dh);
+    girthWiz.photoCanvas = off;
+    girthWiz.cardPts = [{ x: 0.34, y: 0.34 }, { x: 0.66, y: 0.34 }];
+    girthWiz.bellyPts = [{ x: 0.22, y: 0.62 }, { x: 0.78, y: 0.62 }];
+    bindGirthCanvasEvents();
+    setGirthWizardStep(1);
+  };
+
+  if (typeof createImageBitmap === "function") {
+    createImageBitmap(file, { imageOrientation: "from-image" })
+      .then(bmp => {
+        loadIntoCanvas(bmp, bmp.width, bmp.height);
+        if (bmp.close) bmp.close();
+      })
+      .catch(() => fallbackLoadGirthImg(file, loadIntoCanvas));
+  } else {
+    fallbackLoadGirthImg(file, loadIntoCanvas);
+  }
+}
+
+function fallbackLoadGirthImg(file, cb) {
+  const url = URL.createObjectURL(file);
+  girthWiz.photoUrl = url;
+  const img = new Image();
+  img.onload = () => cb(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+  img.onerror = () => toast("사진을 불러오지 못했어요. 다시 시도해 주세요.");
+  img.src = url;
+}
+
+function setGirthWizardStep(step) {
+  girthWiz.step = step;
+  for (let i = 0; i <= 3; i++) {
+    const badge = document.getElementById(`gStepBadge${i}`);
+    if (!badge) continue;
+    badge.classList.toggle("active", i === step);
+    badge.classList.toggle("done", i < step);
+  }
+  document.getElementById("girthStepSelect").style.display = step === 0 ? "block" : "none";
+  document.getElementById("girthStepCanvas").style.display = (step === 1 || step === 2) ? "block" : "none";
+  document.getElementById("girthStepSave").style.display = step === 3 ? "block" : "none";
+
+  if (step === 1) {
+    document.getElementById("girthCanvasHint").innerHTML = `주황색 점 <strong>2개</strong>를 신용카드의 선택한 변 <strong>양끝</strong>에 맞춰주세요. (끄는 동안 돋보기가 떠요)`;
+    document.getElementById("girthCardRefBar").style.display = "flex";
+    document.getElementById("girthShapeBar").style.display = "none";
+    document.getElementById("girthNextBtn").textContent = "다음: 배 폭 맞추기";
+    requestAnimationFrame(() => drawGirthCanvas());
+  } else if (step === 2) {
+    document.getElementById("girthCanvasHint").innerHTML = `초록색 점 <strong>2개</strong>를 배라의 <strong>가장 넓은 배 양끝</strong>에 맞춰주세요.`;
+    document.getElementById("girthCardRefBar").style.display = "none";
+    document.getElementById("girthShapeBar").style.display = "block";
+    document.getElementById("girthNextBtn").textContent = "측정값 확인";
+    requestAnimationFrame(() => drawGirthCanvas());
+  } else if (step === 3) {
+    updateGirthComputation();
+    if (girthWiz.computedGirthCm <= 0) {
+      toast("카드 길이 점을 먼저 정확히 맞춰 주세요.");
+      return setGirthWizardStep(1);
+    }
+    const rounded = +girthWiz.computedGirthCm.toFixed(1);
+    document.getElementById("girthFinalInput").value = rounded.toFixed(1);
+    document.getElementById("girthResultDisplay").textContent = `약 ${rounded.toFixed(1)} cm`;
+    const shapeLabel = girthWiz.shapeFactor === 0.94 ? "살짝 납작" : girthWiz.shapeFactor === 1.05 ? "살짝 높음" : "원형 기본";
+    const prev = state.girth && state.girth.value > 0 ? Number(state.girth.value) : 0;
+    const diffText = prev > 0 ? ` · 이전 대비 ${rounded >= prev ? "+" : ""}${(rounded - prev).toFixed(1)}cm` : "";
+    document.getElementById("girthResultDetail").textContent = `배 폭 ${girthWiz.computedWidthCm.toFixed(1)}cm × π × ${girthWiz.shapeFactor.toFixed(2)} (${shapeLabel})${diffText}`;
+  }
+}
+
+function girthPrevStep() {
+  if (girthWiz.step === 2) setGirthWizardStep(1);
+  else setGirthWizardStep(0);
+}
+
+function girthNextStep() {
+  if (girthWiz.step === 1) {
+    const px = getGirthDistPx(girthWiz.cardPts);
+    if (px < 24) return toast("카드 기준점을 카드의 양끝으로 더 벌려 주세요.");
+    setGirthWizardStep(2);
+  } else if (girthWiz.step === 2) {
+    const px = getGirthDistPx(girthWiz.bellyPts);
+    if (px < 24) return toast("배 양끝 점을 배 폭에 맞게 벌려 주세요.");
+    setGirthWizardStep(3);
+  }
+}
+
+function setGirthCardRef(kind) {
+  girthWiz.cardRefCm = kind === "short" ? CARD_SHORT_CM : CARD_LONG_CM;
+  document.getElementById("cardRefLongBtn")?.classList.toggle("active", kind !== "short");
+  document.getElementById("cardRefShortBtn")?.classList.toggle("active", kind === "short");
+  drawGirthCanvas();
+}
+
+function setGirthShapeFactor(factor, btnEl) {
+  girthWiz.shapeFactor = Number(factor) || 1.0;
+  document.querySelectorAll("#girthShapeChips .select-chip").forEach(c => c.classList.remove("active"));
+  if (btnEl) btnEl.classList.add("active");
+  drawGirthCanvas();
+}
+
+function getGirthDistPx(pts) {
+  if (!girthWiz.photoCanvas) return 0;
+  const w = girthWiz.photoCanvas.width, h = girthWiz.photoCanvas.height;
+  return Math.hypot((pts[1].x - pts[0].x) * w, (pts[1].y - pts[0].y) * h);
+}
+
+function updateGirthComputation() {
+  const cardPx = getGirthDistPx(girthWiz.cardPts);
+  const bellyPx = getGirthDistPx(girthWiz.bellyPts);
+  if (!cardPx || cardPx < 10) {
+    girthWiz.computedWidthCm = 0;
+    girthWiz.computedGirthCm = 0;
+    return;
+  }
+  const pxPerCm = cardPx / girthWiz.cardRefCm;
+  const widthCm = bellyPx / pxPerCm;
+  girthWiz.computedWidthCm = widthCm;
+  girthWiz.computedGirthCm = widthCm * Math.PI * girthWiz.shapeFactor;
+
+  const infoEl = document.getElementById("girthCardLiveInfo");
+  const liveEl = document.getElementById("girthLiveResult");
+  if (girthWiz.step === 1 && infoEl) {
+    infoEl.textContent = `기준 길이: ${girthWiz.cardRefCm.toFixed(2)}cm (${Math.round(cardPx)}px)`;
+  } else if (girthWiz.step === 2) {
+    if (infoEl) infoEl.textContent = `카드 기준 고정: ${girthWiz.cardRefCm.toFixed(2)}cm · 1cm ≈ ${pxPerCm.toFixed(1)}px`;
+    if (liveEl) {
+      liveEl.textContent = `배 폭 약 ${widthCm.toFixed(1)} cm  →  예상 배 둘레 약 ${girthWiz.computedGirthCm.toFixed(1)} cm`;
+    }
+  }
+}
+
+function drawGirthCanvas() {
+  const canvas = document.getElementById("girthCanvas");
+  const photo = girthWiz.photoCanvas;
+  if (!canvas || !photo) return;
+
+  const wrapW = canvas.parentElement ? canvas.parentElement.clientWidth : 340;
+  const cssW = Math.max(240, wrapW);
+  const aspect = photo.height / photo.width;
+  const maxCssH = Math.min(430, Math.round(window.innerHeight * 0.50));
+  let drawW = cssW;
+  let drawH = Math.round(cssW * aspect);
+  if (drawH > maxCssH) {
+    drawH = maxCssH;
+    drawW = Math.round(drawH / aspect);
+  }
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${drawH}px`;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(drawH * dpr);
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = "#1C1815";
+  ctx.fillRect(0, 0, cssW, drawH);
+
+  const ox = (cssW - drawW) / 2;
+  const oy = 0;
+  canvas._imgRect = { ox, oy, drawW, drawH, cssW, cssH: drawH };
+  ctx.drawImage(photo, ox, oy, drawW, drawH);
+
+  const toPx = (pt) => ({ x: ox + pt.x * drawW, y: oy + pt.y * drawH });
+
+  const drawSegment = (pts, strokeColor, handleColor, labelText, active, showHandles) => {
+    const p0 = toPx(pts[0]), p1 = toPx(pts[1]);
+    ctx.save();
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = active ? 3.5 : 2.2;
+    ctx.setLineDash(active ? [8, 5] : [5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Label pill at midpoint
+    const mx = (p0.x + p1.x) / 2;
+    const my = (p0.y + p1.y) / 2 - 18;
+    ctx.font = "bold 11.5px -apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif";
+    const tw = ctx.measureText(labelText).width;
+    const pw = tw + 14, ph = 20;
+    const lx = Math.min(Math.max(4, mx - pw / 2), cssW - pw - 4);
+    const ly = Math.min(Math.max(4, my - ph / 2), drawH - ph - 4);
+    ctx.fillStyle = "rgba(32, 24, 18, 0.80)";
+    ctx.beginPath();
+    if (ctx.roundRect) ctx.roundRect(lx, ly, pw, ph, 10);
+    else ctx.rect(lx, ly, pw, ph);
+    ctx.fill();
+    ctx.fillStyle = "#FFFFFF";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(labelText, lx + pw / 2, ly + ph / 2 + 0.5);
+
+    if (showHandles) {
+      [p0, p1].forEach((p) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 13, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 9, 0, Math.PI * 2);
+        ctx.fillStyle = handleColor;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fill();
+      });
+    }
+    ctx.restore();
+  };
+
+  updateGirthComputation();
+
+  if (girthWiz.step === 1) {
+    drawSegment(girthWiz.cardPts, "#FFB347", "#E58E35", `${girthWiz.cardRefCm.toFixed(2)} cm`, true, true);
+  } else if (girthWiz.step === 2) {
+    drawSegment(girthWiz.cardPts, "rgba(255, 190, 95, 0.72)", "#E58E35", `기준 ${girthWiz.cardRefCm.toFixed(2)}cm`, false, false);
+    drawSegment(girthWiz.bellyPts, "#36D1A6", "#1D7A64", `폭 ${girthWiz.computedWidthCm.toFixed(1)}cm`, true, true);
+  }
+
+  // 드래그 중 확대 돋보기 (손가락에 가려지지 않게 자동 상/하 배치)
+  if (girthWiz.dragging && girthWiz.activeHandle) {
+    const grp = girthWiz.activeHandle.group === "card" ? girthWiz.cardPts : girthWiz.bellyPts;
+    const normPt = grp[girthWiz.activeHandle.idx];
+    const hp = toPx(normPt);
+    const radius = 44;
+    const zoom = 2.6;
+    const lCx = Math.min(Math.max(radius + 8, hp.x), cssW - radius - 8);
+    const lCy = hp.y > radius * 2 + 28 ? hp.y - radius - 34 : Math.min(drawH - radius - 8, hp.y + radius + 34);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lCx, lCy, radius, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.shadowColor = "rgba(0,0,0,0.35)";
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = "#000";
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.clip();
+
+    const srcX = normPt.x * photo.width;
+    const srcY = normPt.y * photo.height;
+    const sampleW = (radius * 2) / (zoom * (drawW / photo.width));
+    const sampleH = (radius * 2) / (zoom * (drawH / photo.height));
+    ctx.drawImage(photo, srcX - sampleW / 2, srcY - sampleH / 2, sampleW, sampleH, lCx - radius, lCy - radius, radius * 2, radius * 2);
+
+    // 십자선
+    ctx.strokeStyle = girthWiz.activeHandle.group === "card" ? "#FFB347" : "#36D1A6";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(lCx - 12, lCy); ctx.lineTo(lCx + 12, lCy);
+    ctx.moveTo(lCx, lCy - 12); ctx.lineTo(lCx, lCy + 12);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(lCx, lCy, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#FFFFFF";
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function bindGirthCanvasEvents() {
+  if (girthWiz.bound) return;
+  const canvas = document.getElementById("girthCanvas");
+  if (!canvas) return;
+  girthWiz.bound = true;
+
+  const getLocal = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const toNorm = (x, y) => {
+    const r = canvas._imgRect;
+    if (!r) return { x: 0.5, y: 0.5 };
+    return {
+      x: Math.min(1, Math.max(0, (x - r.ox) / r.drawW)),
+      y: Math.min(1, Math.max(0, (y - r.oy) / r.drawH))
+    };
+  };
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (girthWiz.step !== 1 && girthWiz.step !== 2) return;
+    const r = canvas._imgRect;
+    if (!r) return;
+    const p = getLocal(e);
+    const group = girthWiz.step === 1 ? "card" : "belly";
+    const pts = group === "card" ? girthWiz.cardPts : girthWiz.bellyPts;
+    let bestIdx = 0, bestDist = Infinity;
+    pts.forEach((pt, idx) => {
+      const px = r.ox + pt.x * r.drawW;
+      const py = r.oy + pt.y * r.drawH;
+      const d = Math.hypot(p.x - px, p.y - py);
+      if (d < bestDist) { bestDist = d; bestIdx = idx; }
+    });
+    girthWiz.activeHandle = { group, idx: bestIdx };
+    girthWiz.dragging = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch {}
+    // 가까운 끝점을 탭한 위치로 즉시 이동하고 돋보기와 함께 미세 조정
+    pts[bestIdx] = toNorm(p.x, p.y);
+    e.preventDefault();
+    drawGirthCanvas();
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!girthWiz.dragging || !girthWiz.activeHandle) return;
+    const p = getLocal(e);
+    const pts = girthWiz.activeHandle.group === "card" ? girthWiz.cardPts : girthWiz.bellyPts;
+    pts[girthWiz.activeHandle.idx] = toNorm(p.x, p.y);
+    e.preventDefault();
+    drawGirthCanvas();
+  });
+
+  const endDrag = (e) => {
+    if (!girthWiz.dragging) return;
+    girthWiz.dragging = false;
+    girthWiz.activeHandle = null;
+    try { canvas.releasePointerCapture(e.pointerId); } catch {}
+    drawGirthCanvas();
+  };
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", endDrag);
+}
+
+function adjustGirthResult(delta) {
+  const input = document.getElementById("girthFinalInput");
+  const cur = parseFloat(input.value) || girthWiz.computedGirthCm || 0;
+  const next = Math.min(150, Math.max(10, +(cur + delta).toFixed(1)));
+  input.value = next.toFixed(1);
+  syncGirthResultFromInput();
+}
+
+function syncGirthResultFromInput() {
+  const val = parseFloat(document.getElementById("girthFinalInput").value);
+  document.getElementById("girthResultDisplay").textContent = (!isNaN(val) && val > 0) ? `약 ${val.toFixed(1)} cm` : "- cm";
+}
+
+function saveCameraGirth() {
+  const val = parseFloat(document.getElementById("girthFinalInput").value);
+  if (isNaN(val) || val < 10 || val > 150) return toast("올바른 배 둘레(10~150cm)를 입력해 주세요.");
+  const rounded = +val.toFixed(1);
+  const memo = document.getElementById("girthMeasureMemo").value.trim();
+  const date = todayStr();
+  state.girth = { value: rounded, date, method: "camera" };
+  state.girthHistory.push({
+    id: makeId(),
+    date,
+    value: rounded,
+    widthCm: +girthWiz.computedWidthCm.toFixed(1),
+    method: "camera",
+    memo,
+    updatedAt: Date.now()
+  });
+  addEventLog("배 둘레 측정", `약 ${rounded.toFixed(1)}cm (카메라 · 신용카드 기준)`);
+  saveState();
+  closeGirthMeasureModal();
+  renderAll();
+  toast(`배 둘레 약 ${rounded.toFixed(1)}cm 기록 완료!`);
 }
 
 function openTargetWeightModal() {
@@ -1380,8 +1978,38 @@ function renderAll() {
       ? `<div class="badge badge-red">⚠️ 목표 체중(${targetLabel}kg) ${(currentW - targetW).toFixed(2)}kg 초과!</div>`
       : `<div class="badge badge-green">✅ 목표 체중(${targetLabel}kg) 범위입니다. (${+(targetW - currentW).toFixed(2)}kg 여유)</div>`;
 
+  const targetG = (Number(state.targetGirth) > 0) ? Number(state.targetGirth) : 0;
+  const gBadgeEl = document.getElementById("targetGirthBadge");
+  if (gBadgeEl) gBadgeEl.textContent = targetG > 0 ? `둘레 ${targetG.toFixed(1)}cm` : "둘레 목표";
+  const hasGirth = state.girth && state.girth.value > 0;
+  const currentG = hasGirth ? Number(state.girth.value) : 0;
+  const gValEl = document.getElementById("girthValue");
+  const gDateEl = document.getElementById("girthDate");
+  const gAlertEl = document.getElementById("girthAlert");
+  if (gValEl) gValEl.textContent = hasGirth ? `${currentG.toFixed(1)} cm` : "- cm";
+  if (gDateEl) gDateEl.textContent = hasGirth && state.girth.date ? `최근 측정일: ${state.girth.date}` : "최근 측정일: 없음";
+  if (gAlertEl) {
+    if (!hasGirth) {
+      gAlertEl.innerHTML = "";
+    } else if (targetG > 0) {
+      gAlertEl.innerHTML = currentG > targetG
+        ? `<div class="badge badge-red">📏 목표 배 둘레(${targetG.toFixed(1)}cm) ${(currentG - targetG).toFixed(1)}cm 초과</div>`
+        : `<div class="badge badge-teal">📏 목표 배 둘레(${targetG.toFixed(1)}cm) 범위 (${+(targetG - currentG).toFixed(1)}cm 여유)</div>`;
+    } else {
+      const sortedG = [...(state.girthHistory || [])].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
+      if (sortedG.length >= 2) {
+        const diff = +(Number(sortedG[0].value) - Number(sortedG[1].value)).toFixed(1);
+        gAlertEl.innerHTML = `<div class="badge ${diff > 0 ? "badge-orange" : "badge-teal"}">📏 이전 배 둘레 대비 ${diff > 0 ? "+" : ""}${diff.toFixed(1)}cm</div>`;
+      } else {
+        gAlertEl.innerHTML = "";
+      }
+    }
+  }
+
   renderHomeWeightCard(targetW);
   renderWeightChart(targetW);
+  renderGirthChart(targetG);
+  setHealthChartView(healthChartView);
 
   document.getElementById("snackList").innerHTML = state.snacks.length
     ? state.snacks.map(s => `<div class="list-item">
@@ -1575,7 +2203,7 @@ function runSplashScreen() {
 
 // 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=9");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=10");
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();

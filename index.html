@@ -2,11 +2,11 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <meta name="theme-color" content="#FAF3E6" />
+  <meta name="theme-color" content="#FAF6F0" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="배라 지킴이" />
@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json?v=5" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=10" />
 </head>
 <body>
   <!-- 스플래시 화면 레이어 -->
@@ -52,21 +52,68 @@
     <main class="content">
       <!-- 1. 배라 상태 탭 -->
       <section class="tab-pane" id="tab-status">
-        <div class="card">
+        <div class="card health-hero-card">
           <div class="card-title">
-            <span>⚖️ 배라 몸무게</span>
-            <button class="mini-btn" id="targetWeightBadge" onclick="openTargetWeightModal()">목표 7.0kg</button>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-bottom:8px;">
-            <div>
-              <div id="weightValue" style="font-size:26px; font-weight:900;">- kg</div>
-              <div class="list-sub" id="weightDate">최근 측정일: 없음</div>
+            <span>📊 배라 체형 · 건강</span>
+            <div class="inline-badges">
+              <button class="mini-btn" id="targetWeightBadge" onclick="openTargetWeightModal()">목표 7.0kg</button>
+              <button class="mini-btn mini-btn-teal" id="targetGirthBadge" onclick="openTargetGirthModal()">둘레 목표</button>
             </div>
-            <button class="btn btn-primary btn-sm" style="width:auto;" onclick="openWeightModal()">+ 측정 기록</button>
           </div>
-          <div id="weightAlert" style="margin-bottom:10px;"></div>
-          <div id="weightChartBox"></div>
-          <div id="weightHistoryList" style="margin-top:8px;"></div>
+
+          <div class="kpi-grid">
+            <div class="kpi-tile kpi-weight">
+              <div class="kpi-label">⚖️ 몸무게</div>
+              <div class="kpi-value" id="weightValue">- kg</div>
+              <div class="kpi-sub" id="weightDate">최근 측정일: 없음</div>
+              <button class="btn btn-primary btn-xs" onclick="openWeightModal()">+ 측정 기록</button>
+            </div>
+            <div class="kpi-tile kpi-girth">
+              <div class="kpi-label">📏 배 둘레</div>
+              <div class="kpi-value" id="girthValue">- cm</div>
+              <div class="kpi-sub" id="girthDate">최근 측정일: 없음</div>
+              <button class="btn btn-teal btn-xs" onclick="openGirthMeasureModal()">📷 카메라 측정</button>
+            </div>
+          </div>
+
+          <div id="weightAlert" class="status-alert-slot"></div>
+          <div id="girthAlert" class="status-alert-slot"></div>
+
+          <div class="segmented-control" role="tablist" aria-label="건강 그래프 보기 선택">
+            <button type="button" class="seg-btn active" id="chartTabBoth" onclick="setHealthChartView('both')">함께 보기</button>
+            <button type="button" class="seg-btn" id="chartTabWeight" onclick="setHealthChartView('weight')">몸무게</button>
+            <button type="button" class="seg-btn" id="chartTabGirth" onclick="setHealthChartView('girth')">배 둘레</button>
+          </div>
+
+          <div id="weightChartWrap" class="chart-section">
+            <div class="chart-heading">
+              <span class="chart-dot dot-weight"></span>
+              <strong>몸무게 변화 추이 (kg)</strong>
+            </div>
+            <div id="weightChartBox"></div>
+            <div id="weightHistoryList" style="margin-top:8px;"></div>
+          </div>
+
+          <div id="girthChartWrap" class="chart-section">
+            <div class="chart-heading">
+              <span class="chart-dot dot-girth"></span>
+              <strong>배 둘레 변화 추이 (cm)</strong>
+            </div>
+            <div id="girthChartBox"></div>
+            <div id="girthHistoryList" style="margin-top:8px;"></div>
+          </div>
+        </div>
+
+        <div class="card girth-cta-card">
+          <div class="card-title" style="margin-bottom:6px;">
+            <span>📷 카메라 배 둘레 간편 측정</span>
+            <span class="badge badge-teal">신용카드 기준</span>
+          </div>
+          <p class="helper-copy">배라 배 위에 신용카드 한 장을 올리고 위에서 찍으면 근사치를 자동 계산해요.</p>
+          <div class="cta-row">
+            <button class="btn btn-teal" onclick="openGirthMeasureModal()">📷 카메라로 측정</button>
+            <button class="btn btn-secondary" onclick="openGirthManualModal()">✏️ 직접 입력</button>
+          </div>
         </div>
 
         <div class="card">
@@ -226,13 +273,28 @@
       </section>
     </main>
 
-    <!-- 하단 내비게이션 -->
-    <nav class="bottom-nav">
-      <button class="nav-btn" data-tab="status" onclick="switchTab('status')"><span>🩺</span>배라 상태</button>
-      <button class="nav-btn" data-tab="hospital" onclick="switchTab('hospital')"><span>📔</span>병원 일기</button>
-      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')"><span>🏠</span>홈</button>
-      <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')"><span>📅</span>외출 캘린더</button>
-      <button class="nav-btn" data-tab="wallet" onclick="switchTab('wallet')"><span>👛</span>산책 지갑</button>
+    <!-- 하단 내비게이션 (Material 3) -->
+    <nav class="bottom-nav" aria-label="주요 메뉴">
+      <button class="nav-btn" data-tab="status" onclick="switchTab('status')">
+        <span class="nav-pill"><span class="nav-icon">🩺</span></span>
+        <span class="nav-label">배라 상태</span>
+      </button>
+      <button class="nav-btn" data-tab="hospital" onclick="switchTab('hospital')">
+        <span class="nav-pill"><span class="nav-icon">📔</span></span>
+        <span class="nav-label">병원 일기</span>
+      </button>
+      <button class="nav-btn active" data-tab="home" onclick="switchTab('home')">
+        <span class="nav-pill"><span class="nav-icon">🏠</span></span>
+        <span class="nav-label">홈</span>
+      </button>
+      <button class="nav-btn" data-tab="calendar" onclick="switchTab('calendar')">
+        <span class="nav-pill"><span class="nav-icon">📅</span></span>
+        <span class="nav-label">외출 캘린더</span>
+      </button>
+      <button class="nav-btn" data-tab="wallet" onclick="switchTab('wallet')">
+        <span class="nav-pill"><span class="nav-icon">👛</span></span>
+        <span class="nav-label">산책 지갑</span>
+      </button>
     </nav>
   </div>
 
@@ -281,6 +343,10 @@
       <div class="form-row">
         <label>⚖️ 배라 목표 몸무게 (kg)</label>
         <input type="number" step="0.1" id="ruleTargetWeight" placeholder="예: 7.0" />
+      </div>
+      <div class="form-row">
+        <label>📏 배라 목표 배 둘레 (cm, 비우면 미설정)</label>
+        <input type="number" step="0.5" id="ruleTargetGirth" placeholder="예: 45.0" />
       </div>
       <div class="form-row">
         <label>📸 배라 구글 포토 앨범 링크</label>
@@ -333,6 +399,134 @@
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('weightModal')">취소</button>
         <button class="btn btn-primary" onclick="saveWeight()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 목표 배 둘레 설정 모달 -->
+  <div class="modal-backdrop" id="targetGirthModal">
+    <div class="modal">
+      <h3>🎯 배라 목표 배 둘레 설정</h3>
+      <div class="form-row">
+        <label>목표 배 둘레 (cm, 비우면 해제)</label>
+        <input type="number" step="0.5" id="targetGirthInput" placeholder="예: 45.0" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-secondary" onclick="closeModal('targetGirthModal')">취소</button>
+        <button class="btn btn-teal" onclick="saveTargetGirth()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 배 둘레 직접 입력 모달 -->
+  <div class="modal-backdrop" id="girthManualModal">
+    <div class="modal">
+      <h3>✏️ 배 둘레 직접 입력</h3>
+      <div class="form-row">
+        <label>줄자로 잰 배 둘레 (cm)</label>
+        <input type="number" step="0.1" id="girthManualValue" placeholder="예: 44.5" inputmode="decimal" />
+      </div>
+      <div class="form-row">
+        <label>메모 (선택)</label>
+        <input type="text" id="girthManualMemo" placeholder="예: 식전, 산책 후" />
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-secondary" onclick="closeModal('girthManualModal')">취소</button>
+        <button class="btn btn-teal" onclick="saveManualGirth()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 카메라 배 둘레 측정 모달 -->
+  <div class="modal-backdrop" id="girthMeasureModal">
+    <div class="modal modal-wide">
+      <div class="cal-header" style="margin-bottom:10px;">
+        <h3 style="margin:0;">📷 배 둘레 카메라 측정</h3>
+        <button class="mini-btn" onclick="closeGirthMeasureModal()">닫기</button>
+      </div>
+
+      <div class="wizard-steps" aria-label="측정 단계">
+        <span class="w-step active" id="gStepBadge0">1 촬영</span>
+        <span class="w-step" id="gStepBadge1">2 카드</span>
+        <span class="w-step" id="gStepBadge2">3 배 폭</span>
+        <span class="w-step" id="gStepBadge3">4 저장</span>
+      </div>
+
+      <!-- 숨김 파일 입력 -->
+      <input type="file" accept="image/*" capture="environment" id="girthCameraInput" style="display:none;" onchange="handleGirthPhotoSelect(event)" />
+      <input type="file" accept="image/*" id="girthGalleryInput" style="display:none;" onchange="handleGirthPhotoSelect(event)" />
+
+      <!-- Step 0: 사진 촬영/선택 -->
+      <div id="girthStepSelect">
+        <div class="guide-card">
+          <div class="guide-row"><span class="guide-num">1</span><span>배라의 <strong>가장 넓은 배(갈비뼈 뒤)</strong> 위에 신용카드 1장을 평평하게 올려주세요.</span></div>
+          <div class="guide-row"><span class="guide-num">2</span><span>카드와 배가 모두 보이도록 <strong>바로 위(수직)</strong>에서 흔들리지 않게 찍어주세요.</span></div>
+          <div class="guide-row"><span class="guide-num">3</span><span>카드 변 길이(<strong>8.56cm</strong>)와 배 양끝에 점을 맞추면 둘레 근사치를 자동 계산해요.</span></div>
+        </div>
+        <div class="privacy-note">🔒 사진은 기기 안에서만 분석되며 서버에 저장되지 않아요.</div>
+        <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
+          <button class="btn btn-teal" onclick="document.getElementById('girthCameraInput').click()">📷 카메라로 촬영하기</button>
+          <button class="btn btn-secondary" onclick="document.getElementById('girthGalleryInput').click()">🖼️ 사진첩에서 선택하기</button>
+          <button class="btn btn-ghost btn-sm" onclick="closeGirthMeasureModal(); openGirthManualModal();">줄자로 잰 값 직접 입력하기</button>
+        </div>
+      </div>
+
+      <!-- Step 1 & 2: 인터랙티브 캔버스 -->
+      <div id="girthStepCanvas" style="display:none;">
+        <p id="girthCanvasHint" class="helper-copy" style="margin-bottom:8px;"></p>
+
+        <div id="girthCardRefBar" class="segmented-control compact" style="margin-bottom:8px;">
+          <button type="button" class="seg-btn active" id="cardRefLongBtn" onclick="setGirthCardRef('long')">카드 긴 변 (8.56cm)</button>
+          <button type="button" class="seg-btn" id="cardRefShortBtn" onclick="setGirthCardRef('short')">카드 짧은 변 (5.40cm)</button>
+        </div>
+
+        <div class="girth-canvas-wrap">
+          <canvas id="girthCanvas"></canvas>
+        </div>
+
+        <div id="girthShapeBar" style="display:none; margin-top:10px;">
+          <div class="list-sub" style="margin-bottom:6px; font-weight:700;">체형 단면 보정 (근사치)</div>
+          <div class="chip-select-wrap" id="girthShapeChips">
+            <button type="button" class="select-chip active" data-factor="1.0" onclick="setGirthShapeFactor(1.0, this)">원형 기본 (×1.00)</button>
+            <button type="button" class="select-chip" data-factor="0.94" onclick="setGirthShapeFactor(0.94, this)">살짝 납작 (×0.94)</button>
+            <button type="button" class="select-chip" data-factor="1.05" onclick="setGirthShapeFactor(1.05, this)">살짝 높음 (×1.05)</button>
+          </div>
+          <div class="girth-live-result" id="girthLiveResult"></div>
+        </div>
+
+        <div id="girthCardLiveInfo" class="list-sub" style="margin-top:8px; text-align:center;"></div>
+
+        <div style="display:flex; gap:8px; margin-top:12px;">
+          <button class="btn btn-secondary" onclick="girthPrevStep()">이전</button>
+          <button class="btn btn-teal" id="girthNextBtn" onclick="girthNextStep()">다음: 배 폭 맞추기</button>
+        </div>
+      </div>
+
+      <!-- Step 3: 확인 및 저장 -->
+      <div id="girthStepSave" style="display:none;">
+        <div class="girth-result-hero">
+          <div class="list-sub">추정 배 둘레 (근사치)</div>
+          <div class="girth-result-num" id="girthResultDisplay">- cm</div>
+          <div class="list-sub" id="girthResultDetail"></div>
+        </div>
+
+        <div class="form-row">
+          <label>미세 보정 (cm)</label>
+          <div class="finetune-row">
+            <button type="button" class="btn btn-secondary btn-sm" style="width:auto;" onclick="adjustGirthResult(-0.5)">-0.5</button>
+            <input type="number" step="0.1" id="girthFinalInput" inputmode="decimal" oninput="syncGirthResultFromInput()" />
+            <button type="button" class="btn btn-secondary btn-sm" style="width:auto;" onclick="adjustGirthResult(0.5)">+0.5</button>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>메모 (선택)</label>
+          <input type="text" id="girthMeasureMemo" placeholder="예: 식전, 털 미용 후" />
+        </div>
+        <div class="privacy-note" style="margin-bottom:12px;">※ 촬영 각도·털 두께에 따라 약 1~3cm 오차가 있을 수 있어요.</div>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-secondary" onclick="setGirthWizardStep(2)">다시 맞추기</button>
+          <button class="btn btn-teal" onclick="saveCameraGirth()">기록 저장</button>
+        </div>
       </div>
     </div>
   </div>
@@ -464,6 +658,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
