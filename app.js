@@ -41,6 +41,9 @@ const FAMILY_BIRTHDAYS = [
 ];
 const DEFAULT_TARGET_WEIGHT = 7.0;
 const DEFAULT_TARGET_GIRTH = 0;
+const DEFAULT_MEALS_PER_DAY = 2;
+const DEFAULT_FOOD_KCAL_100G = 350;
+const STEP_STRIDE_M = 0.67;
 const CARD_LONG_CM = 8.56;
 const CARD_SHORT_CM = 5.40;
 const DEFAULT_FAV_SNACKS = ["닭가슴살 져키", "덴탈껌", "고구마 큐브", "트릿"];
@@ -102,6 +105,9 @@ const defaultSharedState = {
   girth: { value: 0, date: "", method: "" },
   girthHistory: [],
   targetGirth: DEFAULT_TARGET_GIRTH,
+  mealsPerDay: DEFAULT_MEALS_PER_DAY,
+  foodKcalPer100g: DEFAULT_FOOD_KCAL_100G,
+  snackKcalMap: {},
   photoAlbumUrl: "",
   favoriteSnacks: [...DEFAULT_FAV_SNACKS],
   favoriteTimes: {},
@@ -222,6 +228,17 @@ function ensureIds(arr) {
   }));
 }
 
+function normalizeSnackKcalMap(raw) {
+  const out = {};
+  if (!raw || typeof raw !== "object") return out;
+  Object.entries(raw).forEach(([k, v]) => {
+    const key = String(k || "").trim();
+    const num = Number(v);
+    if (key && !isNaN(num) && num >= 0 && num <= 2000) out[key] = Math.round(num);
+  });
+  return out;
+}
+
 function mergeState(rawObj) {
   const base = structuredClone(defaultSharedState);
   if (!rawObj || typeof rawObj !== "object") return base;
@@ -234,6 +251,11 @@ function mergeState(rawObj) {
   merged.girth = { ...base.girth, ...(rawObj.girth || {}) };
   const tg = parseFloat(rawObj.targetGirth);
   merged.targetGirth = (!isNaN(tg) && tg > 0) ? tg : DEFAULT_TARGET_GIRTH;
+  const mpd = Math.round(Number(rawObj.mealsPerDay));
+  merged.mealsPerDay = (!isNaN(mpd) && mpd >= 1 && mpd <= 6) ? mpd : DEFAULT_MEALS_PER_DAY;
+  const fk = Math.round(Number(rawObj.foodKcalPer100g));
+  merged.foodKcalPer100g = (!isNaN(fk) && fk >= 50 && fk <= 800) ? fk : DEFAULT_FOOD_KCAL_100G;
+  merged.snackKcalMap = normalizeSnackKcalMap(rawObj.snackKcalMap);
   merged.photoAlbumUrl = String(rawObj.photoAlbumUrl || "");
   merged.favoriteSnacks = Array.isArray(rawObj.favoriteSnacks) ? rawObj.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
   merged.favoriteTimes = normalizeFavoriteTimes(rawObj.favoriteTimes);
@@ -274,6 +296,9 @@ function hasCustomSettings(obj) {
   if (!obj || typeof obj !== "object") return false;
   if (Number(obj.targetWeight) > 0 && Number(obj.targetWeight) !== DEFAULT_TARGET_WEIGHT) return true;
   if (Number(obj.targetGirth) > 0) return true;
+  if (Number(obj.mealsPerDay) >= 1 && Number(obj.mealsPerDay) !== DEFAULT_MEALS_PER_DAY) return true;
+  if (Number(obj.foodKcalPer100g) >= 50 && Number(obj.foodKcalPer100g) !== DEFAULT_FOOD_KCAL_100G) return true;
+  if (obj.snackKcalMap && Object.keys(obj.snackKcalMap).length > 0) return true;
   if (obj.photoAlbumUrl) return true;
   if (obj.familyPin) return true;
   if (Array.isArray(obj.favoriteSnacks) && JSON.stringify(obj.favoriteSnacks) !== JSON.stringify(DEFAULT_FAV_SNACKS)) return true;
@@ -284,9 +309,14 @@ function hasCustomSettings(obj) {
 function saveSettingsBackup(src) {
   try {
     if (!src) return;
+    const mpd = Math.round(Number(src.mealsPerDay));
+    const fk = Math.round(Number(src.foodKcalPer100g));
     const backup = {
       targetWeight: (Number(src.targetWeight) > 0) ? Number(src.targetWeight) : DEFAULT_TARGET_WEIGHT,
       targetGirth: (Number(src.targetGirth) > 0) ? Number(src.targetGirth) : DEFAULT_TARGET_GIRTH,
+      mealsPerDay: (!isNaN(mpd) && mpd >= 1 && mpd <= 6) ? mpd : DEFAULT_MEALS_PER_DAY,
+      foodKcalPer100g: (!isNaN(fk) && fk >= 50 && fk <= 800) ? fk : DEFAULT_FOOD_KCAL_100G,
+      snackKcalMap: normalizeSnackKcalMap(src.snackKcalMap),
       photoAlbumUrl: String(src.photoAlbumUrl || ""),
       favoriteSnacks: Array.isArray(src.favoriteSnacks) ? src.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS],
       rules: { ...DEFAULT_RULES, ...(src.rules || {}) },
@@ -312,6 +342,11 @@ function applySettingsFrom(target, src) {
   target.targetWeight = (!isNaN(tw) && tw > 0) ? tw : DEFAULT_TARGET_WEIGHT;
   const tg = parseFloat(src.targetGirth);
   target.targetGirth = (!isNaN(tg) && tg > 0) ? tg : DEFAULT_TARGET_GIRTH;
+  const mpd = Math.round(Number(src.mealsPerDay));
+  target.mealsPerDay = (!isNaN(mpd) && mpd >= 1 && mpd <= 6) ? mpd : DEFAULT_MEALS_PER_DAY;
+  const fk = Math.round(Number(src.foodKcalPer100g));
+  target.foodKcalPer100g = (!isNaN(fk) && fk >= 50 && fk <= 800) ? fk : DEFAULT_FOOD_KCAL_100G;
+  target.snackKcalMap = normalizeSnackKcalMap(src.snackKcalMap);
   target.photoAlbumUrl = String(src.photoAlbumUrl || "");
   target.favoriteSnacks = Array.isArray(src.favoriteSnacks) ? src.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
   target.rules = { ...DEFAULT_RULES, ...(src.rules || {}) };
@@ -1128,24 +1163,63 @@ function renderFavSnackManageList() {
   const box = document.getElementById("favSnackManageList");
   if (!box) return;
   const list = state.favoriteSnacks || [];
+  const kcalMap = state.snackKcalMap || {};
   box.innerHTML = list.length
-    ? list.map((name, idx) => `<span class="fav-manage-chip">${esc(name)}<button type="button" onclick="removeFavoriteSnack(${idx})">×</button></span>`).join("")
+    ? list.map((name, idx) => {
+        const val = kcalMap[name] !== undefined ? kcalMap[name] : "";
+        const safeName = esc(name).replace(/'/g, "\\'");
+        return `<div class="fav-snack-kcal-row">
+          <span style="min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(name)}</span>
+          <div class="fav-snack-kcal-controls">
+            <input type="number" min="0" max="2000" step="1" inputmode="numeric" value="${esc(val)}" placeholder="kcal" aria-label="${esc(name)} 개당 칼로리" onchange="updateFavoriteSnackKcal('${safeName}', this.value)" />
+            <span class="list-sub">kcal</span>
+            <button type="button" class="fav-snack-kcal-del" onclick="removeFavoriteSnack(${idx})" aria-label="삭제">×</button>
+          </div>
+        </div>`;
+      }).join("")
     : `<span class="list-sub">등록된 자주 주는 간식이 없습니다.</span>`;
+}
+function updateFavoriteSnackKcal(name, rawVal) {
+  if (!name) return;
+  if (!state.snackKcalMap || typeof state.snackKcalMap !== "object") state.snackKcalMap = {};
+  const trimmed = String(rawVal ?? "").trim();
+  if (trimmed === "") {
+    delete state.snackKcalMap[name];
+  } else {
+    const num = Math.round(Number(trimmed));
+    if (isNaN(num) || num < 0 || num > 2000) return toast("올바른 칼로리(0~2000 kcal)를 입력해 주세요.");
+    state.snackKcalMap[name] = num;
+  }
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
+  renderMealGuideCard();
 }
 function addFavoriteSnack() {
   const input = document.getElementById("newFavSnackInput");
-  const name = input.value.trim();
+  const kcalInput = document.getElementById("newFavSnackKcalInput");
+  const name = (input?.value || "").trim();
   if (!name) return toast("간식 이름을 입력해 주세요.");
   if (!Array.isArray(state.favoriteSnacks)) state.favoriteSnacks = [];
   if (state.favoriteSnacks.includes(name)) return toast("이미 등록된 간식입니다.");
   state.favoriteSnacks.push(name);
+  const rawKcal = (kcalInput?.value || "").trim();
+  if (rawKcal !== "") {
+    const kcal = Math.round(Number(rawKcal));
+    if (!isNaN(kcal) && kcal >= 0 && kcal <= 2000) {
+      if (!state.snackKcalMap || typeof state.snackKcalMap !== "object") state.snackKcalMap = {};
+      state.snackKcalMap[name] = kcal;
+    }
+  }
   state.settingsUpdatedAt = Date.now();
   saveSettingsBackup(state);
-  input.value = "";
+  if (input) input.value = "";
+  if (kcalInput) kcalInput.value = "";
   renderFavSnackManageList();
 }
 function removeFavoriteSnack(idx) {
+  const removed = state.favoriteSnacks[idx];
   state.favoriteSnacks.splice(idx, 1);
+  if (removed && state.snackKcalMap) delete state.snackKcalMap[removed];
   state.settingsUpdatedAt = Date.now();
   saveSettingsBackup(state);
   renderFavSnackManageList();
@@ -1154,9 +1228,15 @@ function removeFavoriteSnack(idx) {
 function openSettingsModal() {
   const r = state.rules || DEFAULT_RULES;
   const albumEl = document.getElementById("rulePhotoAlbumUrl");
+  const foodKcalEl = document.getElementById("ruleFoodKcal");
+  const mealsEl = document.getElementById("ruleMealsPerDay");
   const favInput = document.getElementById("newFavSnackInput");
+  const favKcalInput = document.getElementById("newFavSnackKcalInput");
   if (albumEl) albumEl.value = state.photoAlbumUrl || "";
+  if (foodKcalEl) foodKcalEl.value = state.foodKcalPer100g || DEFAULT_FOOD_KCAL_100G;
+  if (mealsEl) mealsEl.value = state.mealsPerDay || DEFAULT_MEALS_PER_DAY;
   if (favInput) favInput.value = "";
+  if (favKcalInput) favKcalInput.value = "";
   renderFavSnackManageList();
   const walkBaseEl = document.getElementById("ruleWalkBase");
   const walkMinEl = document.getElementById("ruleWalkMin");
@@ -1175,6 +1255,10 @@ function openSettingsModal() {
 
 function saveSettings() {
   state.photoAlbumUrl = (document.getElementById("rulePhotoAlbumUrl")?.value || "").trim();
+  const fk = Math.round(Number(document.getElementById("ruleFoodKcal")?.value));
+  if (!isNaN(fk) && fk >= 50 && fk <= 800) state.foodKcalPer100g = fk;
+  const mpd = Math.round(Number(document.getElementById("ruleMealsPerDay")?.value));
+  if (!isNaN(mpd) && mpd >= 1 && mpd <= 6) state.mealsPerDay = mpd;
   state.rules = {
     walkBase: Math.max(0, Number(document.getElementById("ruleWalkBase")?.value) || 0),
     walkPerMin: Math.max(0, Number(document.getElementById("ruleWalkMin")?.value) || 0),
@@ -1436,6 +1520,13 @@ function renderMonthlyOutingStats() {
   const month = statsMonthView.getMonth() + 1;
   const prefix = `${year}-${String(month).padStart(2, "0")}`;
   titleEl.textContent = `${year}년 ${month}월`;
+
+  const statsThisMonthBtn = document.getElementById("statsThisMonthBtn");
+  if (statsThisMonthBtn) {
+    const isCurMonth = isSameYearMonth(statsMonthView, new Date());
+    statsThisMonthBtn.disabled = isCurMonth;
+    statsThisMonthBtn.classList.toggle("is-current", isCurMonth);
+  }
 
   const allSchedules = state.schedules || [];
   const monthItems = allSchedules.filter(s => (s.date || "").startsWith(prefix));
@@ -2297,15 +2388,297 @@ function deleteWeightEntry(id) {
   saveState(); renderAll();
 }
 
+/* ---------- 배라 한 끼 식사 적정량 (DER 자동 전환 + 산책 보정 + 간식 자동 차감) ---------- */
+let mealConfigEditing = false;
+
+function calcRER(weightKg) {
+  const w = Number(weightKg);
+  return (w > 0) ? 70 * Math.pow(w, 0.75) : 0;
+}
+
+function getSnackDate(s) {
+  if (!s) return "";
+  if (s.date && /^\d{4}-\d{2}-\d{2}$/.test(s.date)) return s.date;
+  if (s.updatedAt) return formatLocalDate(new Date(Number(s.updatedAt)));
+  return "";
+}
+
+function getSnackUnitKcal(s) {
+  if (!s) return 0;
+  if (s.unitKcal !== undefined && s.unitKcal !== null && s.unitKcal !== "") {
+    return Math.max(0, Math.round(Number(s.unitKcal) || 0));
+  }
+  const mapVal = state.snackKcalMap && state.snackKcalMap[s.name];
+  return Math.max(0, Math.round(Number(mapVal) || 0));
+}
+
+function getSnackTotalKcal(s) {
+  const unit = getSnackUnitKcal(s);
+  const count = Math.max(1, Math.floor(Number(s && s.count) || 1));
+  return Math.round(unit * count);
+}
+
+function getTodaySnackSummary() {
+  const td = todayStr();
+  const todayItems = (state.snacks || []).filter(s => getSnackDate(s) === td);
+  const totalKcal = todayItems.reduce((acc, s) => acc + getSnackTotalKcal(s), 0);
+  return { items: todayItems, count: todayItems.length, totalKcal };
+}
+
+function getTodayWalkActivity() {
+  const td = todayStr();
+  const todayWalks = (state.walks || []).filter(w => w && w.date === td);
+  const totalMin = todayWalks.reduce((acc, w) => acc + (Number(w.minutes) || 0), 0);
+  const totalMeters = todayWalks.reduce((acc, w) => acc + (Number(w.meters) || 0), 0);
+  const totalSteps = todayWalks.reduce((acc, w) => {
+    const steps = Number(w.steps);
+    return acc + (steps > 0 ? Math.round(steps) : Math.round((Number(w.meters) || 0) / STEP_STRIDE_M));
+  }, 0);
+  const hasWithBaeraOuting = (state.schedules || []).some(s => s && s.date === td && s.type === "withBaera");
+
+  let bonusRate = 0;
+  let source = "none";
+  if (totalMin > 0 || totalSteps > 0) {
+    const timeUnits = totalMin / 30;
+    const stepUnits = totalSteps / 3000;
+    const activityUnits = (totalMin > 0 && totalSteps > 0)
+      ? (timeUnits * 0.5 + stepUnits * 0.5)
+      : Math.max(timeUnits, stepUnits);
+    bonusRate = Math.min(0.30, activityUnits * 0.08); // 30분 / 3,000보당 +8% 비례 가산 (최대 +30%)
+    source = "walk";
+  } else if (hasWithBaeraOuting) {
+    bonusRate = 0.05; // 외출 기록만 있는 경우 기본 +5% 소폭 가산
+    source = "outing";
+  }
+
+  return { totalMin, totalMeters, totalSteps, hasWithBaeraOuting, bonusRate, source };
+}
+
+function kcalToFoodGrams(kcal, kcalPer100g) {
+  const k = Math.max(0, Number(kcal) || 0);
+  const density = Number(kcalPer100g) || DEFAULT_FOOD_KCAL_100G;
+  return density > 0 ? Math.round((k / density) * 100) : 0;
+}
+
+function computeBaeraMealMetrics() {
+  const hasWeight = !!(state.weight && Number(state.weight.value) > 0);
+  const currentW = hasWeight ? Number(state.weight.value) : 0;
+  const targetW = (Number(state.targetWeight) > 0) ? Number(state.targetWeight) : 0;
+  const meals = Math.max(1, Math.min(6, Math.round(Number(state.mealsPerDay) || DEFAULT_MEALS_PER_DAY)));
+  const kcalPer100g = Math.max(50, Math.min(800, Math.round(Number(state.foodKcalPer100g) || DEFAULT_FOOD_KCAL_100G)));
+
+  const isLossMode = hasWeight && targetW > 0 && currentW > targetW;
+  const derFactor = isLossMode ? 1.1 : 1.6;
+  const walk = getTodayWalkActivity();
+  const snack = getTodaySnackSummary();
+
+  const rerCur = hasWeight ? calcRER(currentW) : 0;
+  const baseDerCur = rerCur * derFactor;
+  const walkBonusKcal = Math.round(baseDerCur * walk.bonusRate);
+  const walkBonusPct = Math.round(walk.bonusRate * 100);
+  const dailyDerCur = Math.round(baseDerCur + walkBonusKcal);
+
+  const rerTgt = targetW > 0 ? calcRER(targetW) : 0;
+  const baseDerTgt = rerTgt * derFactor;
+  const dailyDerTgt = targetW > 0 ? Math.round(baseDerTgt * (1 + walk.bonusRate)) : 0;
+
+  const perMealCurKcal = hasWeight ? Math.round(dailyDerCur / meals) : 0;
+  const perMealCurG = hasWeight ? kcalToFoodGrams(perMealCurKcal, kcalPer100g) : 0;
+  const perMealTgtKcal = targetW > 0 ? Math.round(dailyDerTgt / meals) : 0;
+  const perMealTgtG = targetW > 0 ? kcalToFoodGrams(perMealTgtKcal, kcalPer100g) : 0;
+
+  const snackLimitKcal = dailyDerCur > 0 ? Math.round(dailyDerCur * 0.1) : 0;
+  const isSnackOver10Pct = dailyDerCur > 0 && snack.totalKcal > (dailyDerCur * 0.1);
+  const remainingDailyKcal = hasWeight ? Math.max(0, dailyDerCur - snack.totalKcal) : 0;
+  const remainingPerMealKcal = hasWeight ? Math.round(remainingDailyKcal / meals) : 0;
+  const remainingPerMealG = hasWeight ? kcalToFoodGrams(remainingPerMealKcal, kcalPer100g) : 0;
+
+  return {
+    hasWeight, currentW, targetW, meals, kcalPer100g,
+    isLossMode, derFactor, walk, snack,
+    walkBonusKcal, walkBonusPct,
+    dailyDerCur, dailyDerTgt,
+    perMealCurKcal, perMealCurG, perMealTgtKcal, perMealTgtG,
+    snackLimitKcal, isSnackOver10Pct,
+    remainingDailyKcal, remainingPerMealKcal, remainingPerMealG
+  };
+}
+
+function syncMealCountChips() {
+  const v = Math.round(Number(document.getElementById("mealCardMealsPerDay")?.value) || 0);
+  document.querySelectorAll("#mealCountChips .select-chip").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx + 1 === v);
+  });
+}
+
+function pickMealCount(n) {
+  const input = document.getElementById("mealCardMealsPerDay");
+  if (input) input.value = n;
+  syncMealCountChips();
+}
+
+function toggleMealConfigEdit(forceOpen) {
+  mealConfigEditing = (typeof forceOpen === "boolean") ? forceOpen : !mealConfigEditing;
+  const editor = document.getElementById("mealInlineEditor");
+  const btn = document.getElementById("mealEditToggleBtn");
+  if (editor) editor.style.display = mealConfigEditing ? "block" : "none";
+  if (btn) btn.textContent = mealConfigEditing ? "닫기" : "수정";
+  if (mealConfigEditing) {
+    const mInput = document.getElementById("mealCardMealsPerDay");
+    const kInput = document.getElementById("mealCardFoodKcal");
+    if (mInput) mInput.value = state.mealsPerDay || DEFAULT_MEALS_PER_DAY;
+    if (kInput) kInput.value = state.foodKcalPer100g || DEFAULT_FOOD_KCAL_100G;
+    syncMealCountChips();
+  }
+}
+
+function saveMealConfigFromCard() {
+  const meals = Math.round(Number(document.getElementById("mealCardMealsPerDay")?.value));
+  const kcal = Math.round(Number(document.getElementById("mealCardFoodKcal")?.value));
+  if (isNaN(meals) || meals < 1 || meals > 6) return toast("1일 급여 횟수는 1~6회 사이로 입력해 주세요.");
+  if (isNaN(kcal) || kcal < 50 || kcal > 800) return toast("사료 칼로리는 50~800 kcal/100g 사이로 입력해 주세요.");
+  state.mealsPerDay = meals;
+  state.foodKcalPer100g = kcal;
+  state.settingsUpdatedAt = Date.now();
+  saveSettingsBackup(state);
+  addEventLog("사료 설정", `사료 ${kcal}kcal/100g · 1일 ${meals}회 급여로 변경`);
+  toggleMealConfigEdit(false);
+  saveState();
+  renderAll();
+  toast(`사료 ${kcal}kcal/100g · 하루 ${meals}회 저장 완료!`);
+}
+
+function renderMealGuideCard() {
+  const body = document.getElementById("mealGuideBody");
+  if (!body) return;
+  const m = computeBaeraMealMetrics();
+
+  const modeBadge = document.getElementById("mealModeBadge");
+  if (modeBadge) {
+    modeBadge.className = `badge ${m.isLossMode ? "badge-orange" : "badge-green"}`;
+    modeBadge.textContent = m.isLossMode ? "감량 모드 (×1.1)" : "유지 모드 (×1.6)";
+  }
+
+  const cfgText = document.getElementById("mealConfigText");
+  if (cfgText) {
+    cfgText.textContent = `사료 ${m.kcalPer100g} kcal/100g · 1일 ${m.meals}회 급여`;
+  }
+
+  const walkDetail = m.walk.source === "walk"
+    ? `오늘 ${m.walk.totalMin}분 · 약 ${m.walk.totalSteps.toLocaleString()}보`
+    : m.walk.source === "outing"
+      ? "배라 동반 외출 일정"
+      : "오늘 산책 기록 없음";
+
+  const walkPillHtml = `
+    <div class="meal-walk-pill ${m.walkBonusPct > 0 ? "" : "muted"}">
+      <span>🐾 산책 보정 +${m.walkBonusKcal} kcal (+${m.walkBonusPct}%)</span>
+      <span style="font-weight:600; opacity:0.88;">${walkDetail}</span>
+    </div>`;
+
+  const currentBoxHtml = m.hasWeight
+    ? `<div class="meal-metric-box current">
+        <div class="meal-metric-label">현재 체중 기준 1끼</div>
+        <div class="meal-metric-val">${m.perMealCurKcal} kcal / ${m.perMealCurG} g</div>
+        <div class="meal-metric-sub">${m.currentW.toFixed(2)}kg · 1일 ${m.dailyDerCur} kcal</div>
+      </div>`
+    : `<div class="meal-metric-box current">
+        <div class="meal-metric-label">현재 체중 기준 1끼</div>
+        <div class="meal-metric-val" style="font-size:13.5px;">체중 미기록</div>
+        <div class="meal-metric-sub">몸무게를 기록하면 자동 계산돼요</div>
+      </div>`;
+
+  const targetBoxHtml = m.targetW > 0
+    ? `<div class="meal-metric-box target">
+        <div class="meal-metric-label">목표 체중 기준 1끼</div>
+        <div class="meal-metric-val">${m.perMealTgtKcal} kcal / ${m.perMealTgtG} g</div>
+        <div class="meal-metric-sub">목표 ${formatKg(m.targetW)}kg · 1일 ${m.dailyDerTgt} kcal</div>
+      </div>`
+    : `<div class="meal-metric-box target">
+        <div class="meal-metric-label">목표 체중 기준 1끼</div>
+        <div class="meal-metric-val" style="font-size:13.5px;">목표 미설정</div>
+        <div class="meal-metric-sub">상단 목표 체중을 설정해 주세요</div>
+      </div>`;
+
+  const remainingHtml = m.hasWeight
+    ? `<div class="meal-remaining-box">
+        <div class="meal-remaining-head">
+          <span class="meal-remaining-title">🍽️ 오늘 남은 1끼 권장량</span>
+          <span class="meal-remaining-val">${m.remainingPerMealKcal} kcal / ${m.remainingPerMealG} g</span>
+        </div>
+        <div class="list-sub" style="color:var(--on-primary-container);">
+          일일 권장 ${m.dailyDerCur} kcal − 오늘 간식 ${m.snack.totalKcal} kcal = 남은 ${m.remainingDailyKcal} kcal (÷ ${m.meals}끼)
+        </div>
+      </div>`
+    : "";
+
+  const warnHtml = m.isSnackOver10Pct
+    ? `<div class="meal-snack-warn" id="mealSnackWarnBanner">
+        <div class="meal-snack-warn-head">
+          <span class="badge badge-red">⚠️ 간식 10% 초과</span>
+          <span>간식 10% 초과 — 오늘은 간식을 그만 주세요</span>
+        </div>
+        <div class="meal-snack-warn-sub">오늘 간식 ${m.snack.totalKcal} kcal / 일일 10% 한도 ${m.snackLimitKcal} kcal</div>
+      </div>`
+    : "";
+
+  body.innerHTML = walkPillHtml + `<div class="meal-compare-grid">${currentBoxHtml}${targetBoxHtml}</div>` + remainingHtml + warnHtml;
+}
+
+function onAddSnackClick() {
+  const m = computeBaeraMealMetrics();
+  if (m.isSnackOver10Pct) {
+    const descEl = document.getElementById("snackOverLimitDesc");
+    const metaEl = document.getElementById("snackOverLimitMeta");
+    if (descEl) {
+      descEl.textContent = "오늘 간식 섭취량이 일일 권장 칼로리의 10%를 초과했어요. 오늘은 간식을 그만 주는 것을 권장해요.";
+    }
+    if (metaEl) {
+      metaEl.innerHTML = `
+        <div class="summary-box"><div class="label">오늘 간식 합계</div><div class="val" style="color:var(--red);">${m.snack.totalKcal} kcal</div></div>
+        <div class="summary-box"><div class="label">10% 권장 한도</div><div class="val">${m.snackLimitKcal} kcal</div></div>`;
+    }
+    openModal("snackOverLimitModal");
+    return;
+  }
+  openSnackModal();
+}
+
+function confirmProceedSnackModal() {
+  closeModal("snackOverLimitModal");
+  openSnackModal();
+}
+
 function renderFavSnackQuickButtons(selectedName = "") {
   const box = document.getElementById("favSnackQuickButtons");
   if (!box) return;
   const list = state.favoriteSnacks || [];
+  const kcalMap = state.snackKcalMap || {};
   box.innerHTML = list.length
-    ? list.map(name => `<button type="button" class="select-chip ${selectedName === name ? "active" : ""}" onclick="pickFavSnack('${esc(name).replace(/'/g, "\\'")}')">${esc(name)}</button>`).join("")
+    ? list.map(name => {
+        const k = kcalMap[name];
+        const label = k !== undefined ? `${name} (${k}kcal)` : name;
+        return `<button type="button" class="select-chip ${selectedName === name ? "active" : ""}" onclick="pickFavSnack('${esc(name).replace(/'/g, "\\'")}')">${esc(label)}</button>`;
+      }).join("")
     : `<span class="list-sub">⚙️ 설정에서 자주 주는 간식을 추가해 보세요.</span>`;
 }
-function pickFavSnack(name) { document.getElementById("snackName").value = name; renderFavSnackQuickButtons(name); }
+function pickFavSnack(name) {
+  const nameEl = document.getElementById("snackName");
+  const kcalEl = document.getElementById("snackUnitKcal");
+  if (nameEl) nameEl.value = name;
+  if (kcalEl) {
+    const saved = state.snackKcalMap && state.snackKcalMap[name];
+    kcalEl.value = saved !== undefined ? saved : "";
+  }
+  renderFavSnackQuickButtons(name);
+}
+function onSnackNameInput() {
+  const name = (document.getElementById("snackName")?.value || "").trim();
+  const kcalEl = document.getElementById("snackUnitKcal");
+  if (kcalEl && state.snackKcalMap && state.snackKcalMap[name] !== undefined) {
+    kcalEl.value = state.snackKcalMap[name];
+  }
+}
 function pickSnackCount(n) { document.getElementById("snackCount").value = n; syncSnackCountChips(); }
 function syncSnackCountChips() {
   const v = Number(document.getElementById("snackCount").value) || 0;
@@ -2317,12 +2690,17 @@ function pickSnackReason(reason) {
 }
 function openSnackModal(editId = "") {
   document.getElementById("snackEditId").value = editId;
+  const kcalEl = document.getElementById("snackUnitKcal");
   if (editId) {
     const s = state.snacks.find(x => x.id === editId);
     document.getElementById("snackModalTitle").textContent = "🦴 간식 기록 수정";
     document.getElementById("snackName").value = s ? s.name : "";
     document.getElementById("snackCount").value = s && s.count ? s.count : 1;
     document.getElementById("snackMemo").value = s ? (s.memo || "") : "";
+    if (kcalEl) {
+      const uk = s ? getSnackUnitKcal(s) : 0;
+      kcalEl.value = (s && (s.unitKcal !== undefined || (state.snackKcalMap && state.snackKcalMap[s.name] !== undefined))) ? uk : "";
+    }
     renderFavSnackQuickButtons(s ? s.name : "");
     pickSnackReason(s ? (s.memo || "") : "");
   } else {
@@ -2330,6 +2708,7 @@ function openSnackModal(editId = "") {
     document.getElementById("snackName").value = "";
     document.getElementById("snackCount").value = 1;
     document.getElementById("snackMemo").value = "";
+    if (kcalEl) kcalEl.value = "";
     renderFavSnackQuickButtons("");
     document.querySelectorAll("#snackReasonButtons .select-chip").forEach(btn => btn.classList.remove("active"));
   }
@@ -2337,20 +2716,52 @@ function openSnackModal(editId = "") {
   openModal("snackModal");
 }
 function saveSnack() {
-  const name = document.getElementById("snackName").value.trim();
+  const name = (document.getElementById("snackName")?.value || "").trim();
   if (!name) return toast("간식 이름을 선택하거나 입력해 주세요.");
-  const count = Math.max(1, Math.floor(Number(document.getElementById("snackCount").value) || 1));
-  const editId = document.getElementById("snackEditId").value;
-  const memo = document.getElementById("snackMemo").value.trim();
+  const count = Math.max(1, Math.floor(Number(document.getElementById("snackCount")?.value) || 1));
+  const editId = document.getElementById("snackEditId")?.value || "";
+  const memo = (document.getElementById("snackMemo")?.value || "").trim();
+  const rawKcal = (document.getElementById("snackUnitKcal")?.value || "").trim();
+  let unitKcal = null;
+  if (rawKcal !== "") {
+    const parsedK = Math.round(Number(rawKcal));
+    if (isNaN(parsedK) || parsedK < 0 || parsedK > 2000) return toast("올바른 칼로리(0~2000 kcal)를 입력해 주세요.");
+    unitKcal = parsedK;
+    if (!state.snackKcalMap || typeof state.snackKcalMap !== "object") state.snackKcalMap = {};
+    state.snackKcalMap[name] = unitKcal;
+    state.settingsUpdatedAt = Date.now();
+    saveSettingsBackup(state);
+  } else if (state.snackKcalMap && state.snackKcalMap[name] !== undefined) {
+    unitKcal = Number(state.snackKcalMap[name]) || 0;
+  }
+
+  const totalKcal = unitKcal !== null ? Math.round(unitKcal * count) : 0;
   if (editId) {
     const idx = state.snacks.findIndex(x => x.id === editId);
-    if (idx >= 0) state.snacks[idx] = { ...state.snacks[idx], name, count, memo, updatedAt: Date.now() };
+    if (idx >= 0) {
+      const prev = state.snacks[idx];
+      state.snacks[idx] = {
+        ...prev,
+        date: getSnackDate(prev) || todayStr(),
+        name, count, memo,
+        ...(unitKcal !== null ? { unitKcal, totalKcal } : {}),
+        updatedAt: Date.now()
+      };
+    }
   } else {
-    state.snacks.unshift({ id: makeId(), name, count, memo, who: currentUser || "가족", time: nowTimeStr(), updatedAt: Date.now() });
-    addEventLog("간식 급여", `${name} ${count}개${memo ? " (" + memo + ")" : ""}`);
+    state.snacks.unshift({
+      id: makeId(),
+      date: todayStr(),
+      name, count, memo,
+      ...(unitKcal !== null ? { unitKcal, totalKcal } : {}),
+      who: currentUser || "가족",
+      time: nowTimeStr(),
+      updatedAt: Date.now()
+    });
+    addEventLog("간식 급여", `${name} ${count}개${totalKcal > 0 ? ` (${totalKcal}kcal)` : ""}${memo ? " · " + memo : ""}`);
   }
   saveState(); closeModal("snackModal"); renderAll();
-  toast(`${name} ${count}개 기록 완료!`);
+  toast(`${name} ${count}개${totalKcal > 0 ? ` (${totalKcal}kcal)` : ""} 기록 완료!`);
 }
 function deleteSnack(id) {
   if (!confirm("이 간식 기록을 삭제할까요?")) return;
@@ -3276,15 +3687,20 @@ function renderAll() {
   renderWeightChart(targetW);
   renderGirthChart(targetG);
   setHealthChartView(healthChartView);
+  renderMealGuideCard();
 
   document.getElementById("snackList").innerHTML = state.snacks.length
-    ? state.snacks.map(s => `<div class="list-item">
-        <div><strong>${esc(s.name)} ${s.count ? `${esc(s.count)}개` : ""}</strong>
-        <div class="list-sub">${esc(s.who)} · ${esc(s.time)}${s.memo ? " · " + esc(s.memo) : ""}</div></div>
+    ? state.snacks.map(s => {
+        const sKcal = getSnackTotalKcal(s);
+        const sDate = getSnackDate(s);
+        return `<div class="list-item">
+        <div><strong>${esc(s.name)} ${s.count ? `${esc(s.count)}개` : ""}${sKcal > 0 ? ` <span class="badge badge-orange" style="padding:1px 6px; font-size:10px;">${sKcal}kcal</span>` : ""}</strong>
+        <div class="list-sub">${esc(s.who)} · ${sDate ? `${esc(sDate)} ` : ""}${esc(s.time)}${s.memo ? " · " + esc(s.memo) : ""}</div></div>
         <div class="item-actions">
           <button class="mini-btn" onclick="openSnackModal('${esc(s.id)}')">수정</button>
           <button class="mini-btn del" onclick="deleteSnack('${esc(s.id)}')">삭제</button>
-        </div></div>`).join("")
+        </div></div>`;
+      }).join("")
     : `<div class="list-sub">기록된 간식이 없습니다.</div>`;
 
   renderHospitalSummaryInto("hospitalNextCard");
@@ -3468,7 +3884,7 @@ function runSplashScreen() {
 // 앱 실행
 clearOldAppCaches();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-  navigator.serviceWorker.register("sw.js?v=13").catch(() => {});
+  navigator.serviceWorker.register("sw.js?v=14").catch(() => {});
 }
 bindTabSwipe();
 bindCalendarSwipe();

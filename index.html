@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json?v=5" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css?v=13" />
+  <link rel="stylesheet" href="style.css?v=14" />
 </head>
 <body>
   <!-- 스플래시 화면 레이어 -->
@@ -103,22 +103,48 @@
           </div>
         </div>
 
-        <div class="card girth-cta-card">
-          <div class="card-title" style="margin-bottom:6px;">
-            <span>📷 카메라 배 둘레 간편 측정</span>
-            <span class="badge badge-girth">신용카드 기준</span>
+        <div class="card meal-card" id="mealGuideCard">
+          <div class="card-title" style="margin-bottom:8px;">
+            <span>🍚 배라 한 끼 식사 적정량</span>
+            <div class="inline-badges">
+              <span class="badge badge-green" id="mealModeBadge">유지 모드</span>
+              <button type="button" class="mini-btn" id="mealEditToggleBtn" onclick="toggleMealConfigEdit()">수정</button>
+            </div>
           </div>
-          <p class="helper-copy">배라 배 위에 신용카드 한 장을 올리고 위에서 찍으면 근사치를 자동 계산해요.</p>
-          <div class="cta-row">
-            <button class="btn btn-girth" onclick="openGirthMeasureModal()">📷 카메라로 측정</button>
-            <button class="btn btn-secondary" onclick="openGirthManualModal()">✏️ 직접 입력</button>
+
+          <div class="meal-config-strip" id="mealConfigSummary">
+            <span id="mealConfigText">사료 350 kcal/100g · 1일 2회 급여</span>
           </div>
+
+          <!-- 카드 내 인라인 사료·급여 횟수 수정 패널 -->
+          <div class="meal-inline-editor" id="mealInlineEditor" style="display:none;">
+            <div class="form-row" style="margin-bottom:8px;">
+              <label>1일 급여 횟수 (회)</label>
+              <div class="chip-select-wrap" id="mealCountChips" style="margin-bottom:6px;">
+                <button type="button" class="select-chip" onclick="pickMealCount(1)">1회</button>
+                <button type="button" class="select-chip" onclick="pickMealCount(2)">2회</button>
+                <button type="button" class="select-chip" onclick="pickMealCount(3)">3회</button>
+                <button type="button" class="select-chip" onclick="pickMealCount(4)">4회</button>
+              </div>
+              <input type="number" id="mealCardMealsPerDay" min="1" max="6" value="2" inputmode="numeric" oninput="syncMealCountChips()" />
+            </div>
+            <div class="form-row" style="margin-bottom:10px;">
+              <label>사료 칼로리 (kcal / 100g)</label>
+              <input type="number" id="mealCardFoodKcal" min="50" max="800" step="1" value="350" inputmode="numeric" placeholder="예: 350" />
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" class="btn btn-secondary btn-sm" onclick="toggleMealConfigEdit(false)">취소</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="saveMealConfigFromCard()">저장</button>
+            </div>
+          </div>
+
+          <div id="mealGuideBody"></div>
         </div>
 
         <div class="card">
           <div class="card-title">
             <span>🦴 배라 간식 기록</span>
-            <button class="mini-btn" onclick="openSnackModal()">+ 간식 추가</button>
+            <button class="mini-btn" id="addSnackBtn" onclick="onAddSnackClick()">+ 간식 추가</button>
           </div>
           <div id="snackList"></div>
         </div>
@@ -349,12 +375,20 @@
         <input type="url" id="rulePhotoAlbumUrl" placeholder="https://photos.app.goo.gl/..." />
       </div>
       <div class="form-row">
-        <label>🦴 자주 주는 간식 관리</label>
+        <label>🍚 배라 사료 칼로리 (kcal / 100g) & 1일 급여 횟수</label>
+        <div class="meal-settings-grid">
+          <input type="number" id="ruleFoodKcal" min="50" max="800" step="1" inputmode="numeric" placeholder="사료 kcal/100g (예: 350)" />
+          <input type="number" id="ruleMealsPerDay" min="1" max="6" step="1" inputmode="numeric" placeholder="1일 급여 횟수 (기본 2)" />
+        </div>
+      </div>
+      <div class="form-row">
+        <label>🦴 자주 주는 간식 관리 (간식명 + 개당 kcal 1회 저장)</label>
         <div style="display:flex; gap:6px;">
-          <input type="text" id="newFavSnackInput" placeholder="예: 닭가슴살 져키" />
+          <input type="text" id="newFavSnackInput" placeholder="예: 닭가슴살 져키" style="flex:1.4; min-width:0;" />
+          <input type="number" id="newFavSnackKcalInput" min="0" max="1000" step="1" inputmode="numeric" placeholder="kcal" style="flex:0.7; min-width:64px;" />
           <button class="btn btn-secondary btn-sm" style="width:auto; white-space:nowrap;" onclick="addFavoriteSnack()">추가</button>
         </div>
-        <div id="favSnackManageList" class="chip-select-wrap" style="margin-top:8px;"></div>
+        <div id="favSnackManageList" class="fav-snack-kcal-list" style="margin-top:8px;"></div>
       </div>
 
       <hr class="modal-hr" />
@@ -538,7 +572,11 @@
       </div>
       <div class="form-row">
         <label>간식 이름</label>
-        <input type="text" id="snackName" placeholder="버튼 선택 또는 직접 입력" />
+        <input type="text" id="snackName" placeholder="버튼 선택 또는 직접 입력" oninput="onSnackNameInput()" />
+      </div>
+      <div class="form-row">
+        <label>1개당 칼로리 (kcal · 프리셋 자동 저장)</label>
+        <input type="number" id="snackUnitKcal" min="0" max="1000" step="1" inputmode="numeric" placeholder="예: 25 (한 번 저장하면 자동 기억)" />
       </div>
       <div class="form-row">
         <label>개수</label>
@@ -566,6 +604,22 @@
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('snackModal')">취소</button>
         <button class="btn btn-primary" onclick="saveSnack()">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 간식 10% 초과 커스텀 확인 모달 -->
+  <div class="modal-backdrop" id="snackOverLimitModal">
+    <div class="modal">
+      <div class="snack-warn-hero">
+        <div class="snack-warn-icon">⚠️</div>
+        <h3 style="margin:0 0 6px; color:var(--red);">간식 10% 초과 주의</h3>
+        <p id="snackOverLimitDesc" class="helper-copy" style="margin:0; color:var(--on-surface);"></p>
+      </div>
+      <div class="snack-warn-meta" id="snackOverLimitMeta"></div>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button type="button" class="btn btn-secondary" id="snackOverCancelBtn" onclick="closeModal('snackOverLimitModal')">취소</button>
+        <button type="button" class="btn btn-danger" id="snackOverConfirmBtn" onclick="confirmProceedSnackModal()">그래도 추가</button>
       </div>
     </div>
   </div>
@@ -649,12 +703,13 @@
       <!-- 탭 1: 통계 (월별 외출 통계 + 사용자별 상세 아코디언) -->
       <div id="pointsPaneStats">
         <div class="stats-block">
-          <div class="cal-header" style="margin-bottom:8px;">
+          <div class="cal-header cal-header-wrap" style="margin-bottom:8px;">
             <strong style="font-size:13.5px;">📅 월별 외출 통계</strong>
-            <div class="cal-nav" style="gap:6px;">
+            <div class="cal-nav" style="gap:5px;">
               <button class="mini-btn" onclick="changeStatsMonth(-1)">◀</button>
               <strong id="statsMonthTitle" style="font-size:12.5px;"></strong>
               <button class="mini-btn" onclick="changeStatsMonth(1)">▶</button>
+              <button class="mini-btn" id="statsThisMonthBtn" onclick="resetStatsMonthToday()">이번 달</button>
             </div>
           </div>
           <div class="list-sub" style="margin-bottom:8px;">가족 이름을 누르면 해당 가족의 상세 통계와 외출 내역을 볼 수 있어요.</div>
@@ -728,6 +783,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=13"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

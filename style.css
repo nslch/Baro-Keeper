@@ -423,6 +423,200 @@ textarea:focus-visible {
   gap: 8px;
 }
 
+/* 배라 한 끼 식사 적정량 카드 */
+.meal-config-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+  margin-bottom: 10px;
+}
+.meal-inline-editor {
+  background: #FFF9F1;
+  border: 1px solid var(--tan);
+  border-radius: 16px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+.meal-settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.meal-walk-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: var(--blue-soft);
+  color: #1F4E94;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.meal-walk-pill.muted {
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+}
+.meal-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.meal-metric-box {
+  border-radius: 16px;
+  padding: 11px 10px;
+  background: var(--surface-container-low);
+  border: 1px solid var(--outline-variant);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.meal-metric-box.current {
+  background: linear-gradient(180deg, #FFF7EC 0%, #FDF0DD 100%);
+  border-color: #F2DBBC;
+}
+.meal-metric-box.target {
+  background: linear-gradient(180deg, #F4FAF6 0%, #E7F5EC 100%);
+  border-color: #C7E6D3;
+}
+.meal-metric-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--on-surface-variant);
+}
+.meal-metric-val {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--on-surface);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.3px;
+}
+.meal-metric-sub {
+  font-size: 10.5px;
+  color: var(--on-surface-variant);
+  font-variant-numeric: tabular-nums;
+}
+.meal-remaining-box {
+  border-radius: 16px;
+  padding: 12px 14px;
+  background: linear-gradient(135deg, #FFF1DD 0%, #FFE4C2 100%);
+  border: 1.5px solid #E9BE89;
+  margin-bottom: 8px;
+}
+.meal-remaining-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+.meal-remaining-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--on-primary-container);
+}
+.meal-remaining-val {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+.meal-snack-warn {
+  border-radius: 14px;
+  padding: 10px 12px;
+  background: var(--red-soft);
+  border: 1.5px solid #F2B5B5;
+  color: #982525;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.meal-snack-warn-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.meal-snack-warn-sub {
+  font-size: 11px;
+  color: #8A3333;
+  font-variant-numeric: tabular-nums;
+}
+.fav-snack-kcal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fav-snack-kcal-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--butter-soft);
+  border: 1px solid var(--tan);
+  border-radius: 12px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.fav-snack-kcal-row input {
+  width: 72px;
+  padding: 5px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--outline);
+  background: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+.fav-snack-kcal-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.fav-snack-kcal-del {
+  border: none;
+  background: transparent;
+  color: var(--red);
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.snack-warn-hero {
+  background: var(--red-soft);
+  border: 1.5px solid #F2B5B5;
+  border-radius: 18px;
+  padding: 14px;
+  text-align: center;
+  margin-bottom: 10px;
+}
+.snack-warn-icon {
+  font-size: 30px;
+  line-height: 1;
+  margin-bottom: 6px;
+}
+.snack-warn-meta {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
 .family-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .member-card {
   display: flex;
