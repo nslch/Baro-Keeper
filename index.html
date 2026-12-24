@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json?v=5" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body>
   <!-- 스플래시 화면 레이어 -->
@@ -38,12 +38,11 @@
   <div class="app-shell">
     <!-- 상단 헤더 -->
     <header class="topbar">
-      <button class="brand-btn" onclick="openEventsModal()" title="배라 이벤트 보기">
+      <button class="brand-btn" onclick="playClicker()" title="배라 클리커 소리 재생" aria-label="배라 클리커 소리 재생">
         <img src="icon.png" alt="배라" class="brand-icon" />
         <span>배라 지킴이</span>
       </button>
       <div class="topbar-actions">
-        <button class="chip-btn" id="syncBtn" onclick="syncFromCloud(true)" aria-label="동기화">🔄 동기화</button>
         <button class="chip-btn icon-menu-btn" id="menuBtn" onclick="openMenuModal()" aria-label="메뉴 열기" title="메뉴">☰</button>
       </div>
     </header>
@@ -153,14 +152,6 @@
             <span id="homeLocationPill" class="badge badge-blue" style="text-align:left;">📍 집</span>
             <button class="mini-btn" id="homeLocRefreshBtn" onclick="updateCurrentLocation()" style="display:none;">위치 갱신</button>
           </div>
-        </div>
-
-        <!-- 크게 키운 클리커 버튼 -->
-        <div class="card" style="padding:10px;">
-          <button class="clicker-big-btn" onclick="playClicker()">
-            <span style="font-size:24px;">🔔</span>
-            <span>배라 클리커 (최대 음량)</span>
-          </button>
         </div>
 
         <div class="card clickable-card" onclick="switchTab('calendar')">
@@ -288,11 +279,6 @@
         <button class="mini-btn" onclick="closeModal('menuModal'); openLoginModal();">변경</button>
       </div>
       <div class="menu-list">
-        <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openLoginModal();">
-          <span class="menu-row-icon">👥</span>
-          <span class="menu-row-text"><strong>프로필 변경</strong><small>접속 가족 구성원 바꾸기</small></span>
-          <span class="menu-row-arrow">›</span>
-        </button>
         <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openSettingsModal();">
           <span class="menu-row-icon">⚙️</span>
           <span class="menu-row-text"><strong>가족 규칙 및 설정</strong><small>목표 체중·둘레, 간식, 점수 규칙, PIN</small></span>
@@ -300,7 +286,7 @@
         </button>
         <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openRankingModal('stats');">
           <span class="menu-row-icon">📊</span>
-          <span class="menu-row-text"><strong>포인트 통계 · 내역 · 양도</strong><small>누적 TOP, 월별 외출 통계, 변동 내역</small></span>
+          <span class="menu-row-text"><strong>포인트 통계 · 랭킹 · 내역 · 양도</strong><small>월별 외출 통계, TOP 랭킹, 변동 내역</small></span>
           <span class="menu-row-arrow">›</span>
         </button>
         <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openEventsModal();">
@@ -613,6 +599,7 @@
     <div class="modal">
       <h3 id="scheduleModalTitle">일정 추가</h3>
       <input type="hidden" id="schEditId" />
+      <input type="hidden" id="schDate" />
       <input type="hidden" id="schType" value="routine" />
       <div class="type-row">
         <button class="type-btn active" data-type="routine" onclick="selectScheduleType('routine')">👤 루틴<br /><small>0점</small></button>
@@ -621,9 +608,8 @@
       </div>
       <div class="list-sub" id="schPointPreview" style="margin-bottom:8px;"></div>
       <div class="form-row">
-        <label>날짜</label>
         <div class="sch-date-row">
-          <input type="date" id="schDate" onchange="updateSchedulePointPreview()" />
+          <span class="sch-date-pill" id="schDateLabel">📅 선택 날짜</span>
           <button type="button" class="select-chip sch-allday-btn" id="schAllDayBtn" onclick="toggleScheduleAllDay()">종일</button>
         </div>
       </div>
@@ -649,7 +635,7 @@
     </div>
   </div>
 
-  <!-- 포인트 통계 · 내역 · 양도 통합 모달 -->
+  <!-- 포인트 통계 · 랭킹 · 내역 · 양도 통합 모달 -->
   <div class="modal-backdrop" id="rankingModal">
     <div class="modal modal-wide">
       <div class="cal-header" style="margin-bottom:10px;">
@@ -664,11 +650,12 @@
 
       <div class="segmented-control" role="tablist" aria-label="포인트 메뉴 탭">
         <button type="button" class="seg-btn active" id="pTabStats" onclick="switchPointsModalTab('stats')">통계</button>
+        <button type="button" class="seg-btn" id="pTabRanking" onclick="switchPointsModalTab('ranking')">랭킹</button>
         <button type="button" class="seg-btn" id="pTabHistory" onclick="switchPointsModalTab('history')">내역</button>
         <button type="button" class="seg-btn" id="pTabTransfer" onclick="switchPointsModalTab('transfer')">양도</button>
       </div>
 
-      <!-- 탭 1: 통계 (월별 외출 통계 + 누적 TOP) -->
+      <!-- 탭 1: 통계 (월별 외출 통계 + 사용자별 상세 아코디언) -->
       <div id="pointsPaneStats">
         <div class="stats-block">
           <div class="cal-header" style="margin-bottom:8px;">
@@ -679,22 +666,31 @@
               <button class="mini-btn" onclick="changeStatsMonth(1)">▶</button>
             </div>
           </div>
+          <div class="list-sub" style="margin-bottom:8px;">가족 이름을 누르면 해당 가족의 상세 통계와 외출 내역을 볼 수 있어요.</div>
           <div id="monthlyOutingStats"></div>
-        </div>
-
-        <hr class="modal-hr" />
-
-        <div class="stats-block">
-          <strong style="font-size:13.5px; display:block; margin-bottom:6px;">🏅 누적 적립 TOP</strong>
-          <div id="rankEarnedList"></div>
-        </div>
-        <div class="stats-block" style="margin-top:12px;">
-          <strong style="font-size:13.5px; display:block; margin-bottom:6px;">💸 누적 사용 TOP</strong>
-          <div id="rankSpentList"></div>
         </div>
       </div>
 
-      <!-- 탭 2: 내역 -->
+      <!-- 탭 2: 랭킹 (보유 / 누적 / 사용, 월별 메인 + 전체 누적 참고) -->
+      <div id="pointsPaneRanking" style="display:none;">
+        <div class="cal-header" style="margin-bottom:8px;">
+          <strong style="font-size:13.5px;">🏆 월별 포인트 TOP</strong>
+          <div class="cal-nav" style="gap:6px;">
+            <button class="mini-btn" onclick="changeStatsMonth(-1)">◀</button>
+            <strong id="rankMonthTitle" style="font-size:12.5px;"></strong>
+            <button class="mini-btn" onclick="changeStatsMonth(1)">▶</button>
+          </div>
+        </div>
+        <div class="segmented-control compact" role="tablist" aria-label="랭킹 기준 선택" style="margin-bottom:10px;">
+          <button type="button" class="seg-btn active" id="rankMetricBalance" onclick="setRankingMetric('balance')">보유</button>
+          <button type="button" class="seg-btn" id="rankMetricEarned" onclick="setRankingMetric('earned')">누적</button>
+          <button type="button" class="seg-btn" id="rankMetricSpent" onclick="setRankingMetric('spent')">사용</button>
+        </div>
+        <div id="rankMainList" class="rank-main-card"></div>
+        <div id="rankAllTimeRef" class="rank-ref-card"></div>
+      </div>
+
+      <!-- 탭 3: 내역 -->
       <div id="pointsPaneHistory" style="display:none;">
         <div class="segmented-control compact" style="margin-bottom:10px;">
           <button type="button" class="seg-btn active" id="pLogFilterAll" onclick="setPointLogFilter('all')">전체 내역</button>
@@ -703,7 +699,7 @@
         <div id="pointLogList"></div>
       </div>
 
-      <!-- 탭 3: 양도 -->
+      <!-- 탭 4: 양도 -->
       <div id="pointsPaneTransfer" style="display:none;">
         <div class="form-row">
           <label>받는 가족</label>
@@ -740,6 +736,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

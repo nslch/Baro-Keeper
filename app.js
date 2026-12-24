@@ -8,6 +8,7 @@ const MEMBER_ICONS = { "아빠": "👨", "엄마": "👩", "찬희": "🧑", "�
 const USER_KEY = "BaroKeeperUser";
 const CACHE_KEY = "BaroKeeperCache_v4";
 const SETTINGS_KEY = "BaroKeeperSettings";
+const FAV_TIMES_KEY = "BaroKeeperFavTimes";
 const PIN_SESSION_KEY = "BaroKeeperPinOk";
 // 가족 생일/생신 목록 (아빠는 음력 2월 9일 -> 양력 매핑표 사용)
 const DAD_LUNAR_2_9_SOLAR = {
@@ -94,6 +95,7 @@ const defaultSharedState = {
   targetGirth: DEFAULT_TARGET_GIRTH,
   photoAlbumUrl: "",
   favoriteSnacks: [...DEFAULT_FAV_SNACKS],
+  favoriteTimes: {},
   rules: { ...DEFAULT_RULES },
   familyPin: "",
   settingsUpdatedAt: 0,
@@ -148,6 +150,7 @@ function mergeState(rawObj) {
   merged.targetGirth = (!isNaN(tg) && tg > 0) ? tg : DEFAULT_TARGET_GIRTH;
   merged.photoAlbumUrl = String(rawObj.photoAlbumUrl || "");
   merged.favoriteSnacks = Array.isArray(rawObj.favoriteSnacks) ? rawObj.favoriteSnacks.filter(Boolean) : [...DEFAULT_FAV_SNACKS];
+  merged.favoriteTimes = normalizeFavoriteTimes(rawObj.favoriteTimes);
   merged.rules = { ...DEFAULT_RULES, ...(rawObj.rules || {}) };
   merged.familyPin = String(rawObj.familyPin || "");
   merged.settingsUpdatedAt = Number(rawObj.settingsUpdatedAt) || 0;
@@ -229,6 +232,77 @@ function applySettingsFrom(target, src) {
   return target;
 }
 
+function normalizeFavCountMap(rawMap) {
+  const out = {};
+  if (!rawMap || typeof rawMap !== "object") return out;
+  Object.entries(rawMap).forEach(([k, v]) => {
+    const key = String(k || "").trim();
+    if (!key) return;
+    if (typeof v === "number") out[key] = { c: Math.max(1, v), t: 0 };
+    else if (v && typeof v === "object") out[key] = { c: Math.max(1, Number(v.c) || 1), t: Number(v.t) || 0 };
+  });
+  return out;
+}
+
+function normalizeFavoriteTimes(rawObj) {
+  const out = {};
+  if (!rawObj || typeof rawObj !== "object") return out;
+  Object.entries(rawObj).forEach(([user, data]) => {
+    if (!user || !data || typeof data !== "object") return;
+    out[user] = {
+      starts: normalizeFavCountMap(data.starts),
+      ends: normalizeFavCountMap(data.ends),
+      memos: normalizeFavCountMap(data.memos),
+      updatedAt: Number(data.updatedAt) || 0
+    };
+  });
+  return out;
+}
+
+function mergeFavCountMaps(a, b) {
+  const out = {};
+  const keys = new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+  keys.forEach(k => {
+    const va = (a && a[k]) || { c: 0, t: 0 };
+    const vb = (b && b[k]) || { c: 0, t: 0 };
+    out[k] = { c: Math.max(Number(va.c) || 0, Number(vb.c) || 0), t: Math.max(Number(va.t) || 0, Number(vb.t) || 0) };
+  });
+  return out;
+}
+
+function mergeFavoriteTimes(localMap, remoteMap) {
+  const normL = normalizeFavoriteTimes(localMap);
+  const normR = normalizeFavoriteTimes(remoteMap);
+  const out = {};
+  const users = new Set([...Object.keys(normL), ...Object.keys(normR)]);
+  users.forEach(u => {
+    const l = normL[u] || { starts: {}, ends: {}, memos: {}, updatedAt: 0 };
+    const r = normR[u] || { starts: {}, ends: {}, memos: {}, updatedAt: 0 };
+    out[u] = {
+      starts: mergeFavCountMaps(l.starts, r.starts),
+      ends: mergeFavCountMaps(l.ends, r.ends),
+      memos: mergeFavCountMaps(l.memos, r.memos),
+      updatedAt: Math.max(l.updatedAt || 0, r.updatedAt || 0)
+    };
+  });
+  return out;
+}
+
+function saveFavTimesBackup(favTimes) {
+  try {
+    localStorage.setItem(FAV_TIMES_KEY, JSON.stringify(normalizeFavoriteTimes(favTimes)));
+  } catch {}
+}
+
+function loadFavTimesBackup() {
+  try {
+    const raw = localStorage.getItem(FAV_TIMES_KEY);
+    return raw ? normalizeFavoriteTimes(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+
 function mergeStates(local, remote) {
   const delSet = new Set([...(local.deletedIds || []), ...(remote.deletedIds || [])].slice(-250));
   const newer = (local.updatedAt || 0) >= (remote.updatedAt || 0) ? local : remote;
@@ -246,6 +320,7 @@ function mergeStates(local, remote) {
     applySettingsFrom(result, remote);
   }
   result.settingsUpdatedAt = Math.max(localSetTs, remoteSetTs);
+  result.favoriteTimes = mergeFavoriteTimes(local.favoriteTimes, remote.favoriteTimes);
   result.deletedIds = Array.from(delSet);
   result.snacks = mergeArrayById(local.snacks, remote.snacks, delSet).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   result.hospital = mergeArrayById(local.hospital, remote.hospital, delSet).sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
@@ -289,11 +364,15 @@ function loadCache() {
       if (!loaded.settingsUpdatedAt) loaded.settingsUpdatedAt = loaded.updatedAt || Date.now();
       saveSettingsBackup(loaded);
     }
+    const favBackup = loadFavTimesBackup();
+    if (favBackup) loaded.favoriteTimes = mergeFavoriteTimes(loaded.favoriteTimes, favBackup);
     return loaded;
   } catch {
     const fallback = structuredClone(defaultSharedState);
     const backup = loadSettingsBackup();
     if (backup) applySettingsFrom(fallback, backup);
+    const favBackup = loadFavTimesBackup();
+    if (favBackup) fallback.favoriteTimes = favBackup;
     return fallback;
   }
 }
@@ -303,12 +382,11 @@ async function saveState() {
   state.version = (state.version || 0) + 1;
   localStorage.setItem(CACHE_KEY, JSON.stringify(state));
   if (state.settingsUpdatedAt > 0 || hasCustomSettings(state)) saveSettingsBackup(state);
+  saveFavTimesBackup(state.favoriteTimes);
   if (!hasApi) return;
 
   isSaving = true;
   lastSaveTs = Date.now();
-  const btn = document.getElementById("syncBtn");
-  btn.textContent = "⏳ 저장 중";
 
   try {
     try {
@@ -319,6 +397,7 @@ async function saveState() {
         state = mergeStates(state, mergeState(remote));
         localStorage.setItem(CACHE_KEY, JSON.stringify(state));
         if (state.settingsUpdatedAt > 0 || hasCustomSettings(state)) saveSettingsBackup(state);
+        saveFavTimesBackup(state.favoriteTimes);
       }
     } catch {}
 
@@ -327,9 +406,7 @@ async function saveState() {
       headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify(state)
     });
-    btn.textContent = "🔄 동기화";
   } catch {
-    btn.textContent = "⚠️ 실패";
     toast("구글 시트 저장에 실패했어요.");
   } finally {
     isSaving = false;
@@ -339,14 +416,11 @@ async function saveState() {
 function syncFromCloud(showMsg = false) {
   if (!hasApi || isSaving) return;
   const reqTs = Date.now();
-  const btn = document.getElementById("syncBtn");
-  btn.textContent = "⏳ 확인 중";
 
   fetch(`${API_URL}?action=get&t=${reqTs}`, { method: "GET", cache: "no-store" })
     .then(res => res.json())
     .then(resJson => {
       if (reqTs < lastSaveTs || isSaving) return;
-      btn.textContent = "🔄 동기화";
       const remote = resJson && resJson.data !== undefined ? resJson.data : resJson;
       if (remote && resJson.ok !== false) {
         const merged = mergeStates(state, mergeState(remote));
@@ -358,13 +432,13 @@ function syncFromCloud(showMsg = false) {
         state = merged;
         localStorage.setItem(CACHE_KEY, JSON.stringify(state));
         if (state.settingsUpdatedAt > 0 || hasCustomSettings(state)) saveSettingsBackup(state);
+        saveFavTimesBackup(state.favoriteTimes);
         renderAll();
         checkPinLock();
         if (showMsg) toast("최신 가족 데이터로 동기화 완료!");
       }
     })
     .catch(() => {
-      btn.textContent = "⚠️ 실패";
       if (showMsg) toast("네트워크 상태를 확인해 주세요.");
     });
 }
@@ -550,6 +624,99 @@ function switchTab(tab, slideDir = "") {
   }
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function bindModalSwipeClose() {
+  document.querySelectorAll(".modal-backdrop").forEach(backdrop => {
+    const modal = backdrop.querySelector(".modal");
+    if (!modal || modal._swipeCloseBound) return;
+    modal._swipeCloseBound = true;
+
+    let startX = 0, startY = 0, startTs = 0, curDy = 0;
+    let active = false, dragging = false, startedInHeader = false;
+
+    const resetInline = () => {
+      modal.style.transition = "";
+      modal.style.transform = "";
+      backdrop.style.transition = "";
+      backdrop.style.backgroundColor = "";
+    };
+
+    modal.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1) return;
+      // PIN 잠금 중에는 스와이프로 닫아 우회하지 못하게 차단
+      if (backdrop.id === "pinModal" && state.familyPin && sessionStorage.getItem(PIN_SESSION_KEY) !== state.familyPin) return;
+      if (e.target && e.target.closest && e.target.closest("canvas, input, textarea, select")) return;
+
+      const t = e.touches[0];
+      const rect = modal.getBoundingClientRect();
+      startedInHeader = (t.clientY - rect.top) <= 56;
+      if (!startedInHeader && modal.scrollTop > 0) return;
+
+      startX = t.clientX;
+      startY = t.clientY;
+      startTs = Date.now();
+      curDy = 0;
+      active = true;
+      dragging = false;
+    }, { passive: true });
+
+    modal.addEventListener("touchmove", (e) => {
+      if (!active || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (!dragging) {
+        if (dy < 0) { active = false; return; }
+        if (dy < 10 || dy <= Math.abs(dx) * 1.2) return;
+        if (!startedInHeader && modal.scrollTop > 0) { active = false; return; }
+        dragging = true;
+        modal.style.transition = "none";
+        backdrop.style.transition = "none";
+      }
+
+      curDy = Math.max(0, dy);
+      modal.style.transform = `translateY(${curDy}px)`;
+      const alpha = Math.max(0.06, 0.48 * (1 - curDy / 360));
+      backdrop.style.backgroundColor = `rgba(34, 24, 18, ${alpha.toFixed(3)})`;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    const finishDrag = () => {
+      if (!active) return;
+      const wasDragging = dragging;
+      const dy = curDy;
+      const dt = Math.max(1, Date.now() - startTs);
+      const velocity = dy / dt;
+      active = false;
+      dragging = false;
+      curDy = 0;
+
+      if (!wasDragging) return;
+
+      if (dy >= 95 || (dy >= 55 && velocity > 0.45)) {
+        modal.style.transition = "transform 0.18s cubic-bezier(0.4, 0, 1, 1), opacity 0.18s ease";
+        modal.style.transform = "translateY(100%)";
+        backdrop.style.transition = "background-color 0.18s ease";
+        backdrop.style.backgroundColor = "rgba(34, 24, 18, 0)";
+        setTimeout(() => {
+          if (backdrop.id === "girthMeasureModal") closeGirthMeasureModal();
+          else closeModal(backdrop.id);
+          resetInline();
+        }, 180);
+      } else {
+        modal.style.transition = "transform 0.2s cubic-bezier(0.2, 0, 0, 1)";
+        modal.style.transform = "translateY(0)";
+        backdrop.style.transition = "background-color 0.2s ease";
+        backdrop.style.backgroundColor = "";
+        setTimeout(resetInline, 210);
+      }
+    };
+
+    modal.addEventListener("touchend", finishDrag, { passive: true });
+    modal.addEventListener("touchcancel", finishDrag, { passive: true });
+  });
 }
 
 function bindTabSwipe() {
@@ -740,12 +907,15 @@ function addPointLog(who, delta, reason) {
 }
 let pointsModalTab = "stats";
 let pointLogFilter = "all";
+let rankingMetric = "balance";
+let expandedStatsMember = "";
+let statsDetailScope = "month";
 let statsMonthView = new Date();
 
 function switchPointsModalTab(tab) {
-  pointsModalTab = (tab === "history" || tab === "transfer") ? tab : "stats";
-  const panes = { stats: "pointsPaneStats", history: "pointsPaneHistory", transfer: "pointsPaneTransfer" };
-  const tabs = { stats: "pTabStats", history: "pTabHistory", transfer: "pTabTransfer" };
+  pointsModalTab = (tab === "ranking" || tab === "history" || tab === "transfer") ? tab : "stats";
+  const panes = { stats: "pointsPaneStats", ranking: "pointsPaneRanking", history: "pointsPaneHistory", transfer: "pointsPaneTransfer" };
+  const tabs = { stats: "pTabStats", ranking: "pTabRanking", history: "pTabHistory", transfer: "pTabTransfer" };
   Object.entries(panes).forEach(([k, id]) => {
     const el = document.getElementById(id);
     if (el) el.style.display = k === pointsModalTab ? "block" : "none";
@@ -756,12 +926,31 @@ function switchPointsModalTab(tab) {
   });
   if (pointsModalTab === "stats") {
     renderMonthlyOutingStats();
+  } else if (pointsModalTab === "ranking") {
     renderRankingLists();
   } else if (pointsModalTab === "history") {
     renderPointsSection();
   } else if (pointsModalTab === "transfer") {
     renderTransferSelect();
   }
+}
+
+function setRankingMetric(metric) {
+  rankingMetric = (metric === "earned" || metric === "spent") ? metric : "balance";
+  document.getElementById("rankMetricBalance")?.classList.toggle("active", rankingMetric === "balance");
+  document.getElementById("rankMetricEarned")?.classList.toggle("active", rankingMetric === "earned");
+  document.getElementById("rankMetricSpent")?.classList.toggle("active", rankingMetric === "spent");
+  renderRankingLists();
+}
+
+function toggleStatsMember(member) {
+  expandedStatsMember = expandedStatsMember === member ? "" : member;
+  renderMonthlyOutingStats();
+}
+
+function setStatsDetailScope(scope) {
+  statsDetailScope = scope === "all" ? "all" : "month";
+  renderMonthlyOutingStats();
 }
 
 function setPointLogFilter(mode) {
@@ -823,6 +1012,7 @@ function transferPoints() {
 function changeStatsMonth(delta) {
   statsMonthView = new Date(statsMonthView.getFullYear(), statsMonthView.getMonth() + delta, 1);
   renderMonthlyOutingStats();
+  renderRankingLists();
 }
 
 function formatDurationMinutes(mins) {
@@ -832,6 +1022,21 @@ function formatDurationMinutes(mins) {
   if (h > 0 && rm > 0) return `${h}시간 ${rm}분`;
   if (h > 0) return `${h}시간`;
   return `${rm}분`;
+}
+
+function summarizeOutings(items) {
+  let routine = 0, withBaera = 0, personal = 0, mins = 0, allDayCnt = 0;
+  items.forEach(s => {
+    if (s.type === "withBaera") withBaera++;
+    else if (s.type === "personal") personal++;
+    else routine++;
+    if (isAllDaySchedule(s)) allDayCnt++;
+    else mins += Math.max(0, toMin(s.end) - toMin(s.start));
+  });
+  const timeParts = [];
+  if (allDayCnt > 0) timeParts.push(`종일 ${allDayCnt}일`);
+  if (mins > 0) timeParts.push(formatDurationMinutes(mins));
+  return { total: items.length, routine, withBaera, personal, mins, allDayCnt, timeText: timeParts.length ? timeParts.join(" + ") : "0분" };
 }
 
 function renderMonthlyOutingStats() {
@@ -844,84 +1049,138 @@ function renderMonthlyOutingStats() {
   const prefix = `${year}-${String(month).padStart(2, "0")}`;
   titleEl.textContent = `${year}년 ${month}월`;
 
-  const monthItems = (state.schedules || []).filter(s => (s.date || "").startsWith(prefix));
-  const perMember = {};
-  MEMBERS.forEach(m => { perMember[m] = { routine: 0, withBaera: 0, personal: 0, total: 0, mins: 0, allDayCnt: 0 }; });
+  const allSchedules = state.schedules || [];
+  const monthItems = allSchedules.filter(s => (s.date || "").startsWith(prefix));
+  const byMemberMonth = {};
+  MEMBERS.forEach(m => { byMemberMonth[m] = []; });
+  monthItems.forEach(s => { if (byMemberMonth[s.who]) byMemberMonth[s.who].push(s); });
 
-  let sumRoutine = 0, sumWith = 0, sumPersonal = 0;
-  monthItems.forEach(s => {
-    const rec = perMember[s.who];
-    if (!rec) return;
-    rec.total++;
-    if (s.type === "withBaera") { rec.withBaera++; sumWith++; }
-    else if (s.type === "personal") { rec.personal++; sumPersonal++; }
-    else { rec.routine++; sumRoutine++; }
-    if (isAllDaySchedule(s)) rec.allDayCnt++;
-    else rec.mins += Math.max(0, toMin(s.end) - toMin(s.start));
-  });
-
-  const maxTotal = Math.max(1, ...MEMBERS.map(m => perMember[m].total));
+  const sumAll = summarizeOutings(monthItems);
   const summaryHtml = `
     <div class="stats-summary-row">
-      <div class="stat-mini-box"><div class="label">전체 외출</div><div class="val">${monthItems.length}건</div></div>
-      <div class="stat-mini-box"><div class="label">루틴</div><div class="val">${sumRoutine}건</div></div>
-      <div class="stat-mini-box"><div class="label">🐶 동반</div><div class="val" style="color:var(--blue);">${sumWith}건</div></div>
-      <div class="stat-mini-box"><div class="label">✈️ 개인</div><div class="val" style="color:var(--orange);">${sumPersonal}건</div></div>
+      <div class="stat-mini-box"><div class="label">전체 외출</div><div class="val">${sumAll.total}건</div></div>
+      <div class="stat-mini-box"><div class="label">루틴</div><div class="val">${sumAll.routine}건</div></div>
+      <div class="stat-mini-box"><div class="label">🐶 동반</div><div class="val" style="color:var(--blue);">${sumAll.withBaera}건</div></div>
+      <div class="stat-mini-box"><div class="label">✈️ 개인</div><div class="val" style="color:var(--orange);">${sumAll.personal}건</div></div>
     </div>`;
 
-  const rowsHtml = monthItems.length
-    ? MEMBERS.map(m => {
-        const r = perMember[m];
-        const pct = Math.round((r.total / maxTotal) * 100);
-        const timeParts = [];
-        if (r.allDayCnt > 0) timeParts.push(`종일 ${r.allDayCnt}일`);
-        if (r.mins > 0) timeParts.push(formatDurationMinutes(r.mins));
-        const timeText = timeParts.length ? timeParts.join(" + ") : "0분";
-        return `
-          <div class="stat-member-row">
-            <div class="stat-member-head">
-              <strong>${MEMBER_ICONS[m]} ${m}</strong>
-              <span class="list-sub">총 <strong>${r.total}회</strong> · ${timeText}</span>
-            </div>
-            <div class="list-sub">루틴 ${r.routine} · 🐶동반 ${r.withBaera} · ✈️개인 ${r.personal}</div>
-            <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${r.total ? Math.max(6, pct) : 0}%;"></div></div>
-          </div>`;
-      }).join("")
-    : `<div class="list-sub" style="padding:10px 0; text-align:center;">${year}년 ${month}월 외출 일정이 없습니다.</div>`;
+  const maxTotal = Math.max(1, ...MEMBERS.map(m => byMemberMonth[m].length));
+  const rowsHtml = MEMBERS.map(m => {
+    const r = summarizeOutings(byMemberMonth[m]);
+    const pct = Math.round((r.total / maxTotal) * 100);
+    const isOpen = expandedStatsMember === m;
+
+    let detailHtml = "";
+    if (isOpen) {
+      const targetItems = (statsDetailScope === "all"
+        ? allSchedules.filter(s => s.who === m)
+        : byMemberMonth[m]
+      ).slice().sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.start || "").localeCompare(a.start || ""));
+      const dSum = summarizeOutings(targetItems);
+      const listHtml = targetItems.length
+        ? targetItems.slice(0, 40).map(s => `
+            <div class="stat-detail-item">
+              <div style="min-width:0; flex:1;">
+                <div><strong>${getSchIcon(s)} ${esc(s.date)}</strong> <span class="list-sub">${isAllDaySchedule(s) ? "종일" : `${esc(s.start)}~${esc(s.end)}`}</span></div>
+                <div class="list-sub" style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${esc(s.memo || (s.type === "withBaera" ? "배라 동반" : s.type === "personal" ? "개인 외출" : "루틴"))}</div>
+              </div>
+              <button type="button" class="mini-btn" onclick="closeModal('rankingModal'); openScheduleModal('${esc(s.date)}','${esc(s.id)}')">수정</button>
+            </div>`).join("")
+        : `<div class="list-sub" style="padding:10px 0; text-align:center;">표시할 외출 내역이 없습니다.</div>`;
+
+      detailHtml = `
+        <div class="stat-member-detail">
+          <div class="segmented-control compact" style="margin-bottom:8px;">
+            <button type="button" class="seg-btn ${statsDetailScope === "month" ? "active" : ""}" onclick="setStatsDetailScope('month')">${month}월</button>
+            <button type="button" class="seg-btn ${statsDetailScope === "all" ? "active" : ""}" onclick="setStatsDetailScope('all')">전체 기간</button>
+          </div>
+          <div class="stat-detail-kpis">
+            <div class="stat-mini-box"><div class="label">총 횟수</div><div class="val">${dSum.total}회</div></div>
+            <div class="stat-mini-box"><div class="label">🐶 / ✈️</div><div class="val">${dSum.withBaera} / ${dSum.personal}</div></div>
+            <div class="stat-mini-box"><div class="label">총 시간</div><div class="val" style="font-size:11.5px;">${dSum.timeText}</div></div>
+          </div>
+          <div class="stat-detail-list">${listHtml}</div>
+        </div>`;
+    }
+
+    return `
+      <div class="stat-member-row">
+        <button type="button" class="stat-member-toggle" onclick="toggleStatsMember('${m}')">
+          <div class="stat-member-head">
+            <strong>${MEMBER_ICONS[m]} ${m} <span class="list-sub">${isOpen ? "▾" : "›"}</span></strong>
+            <span class="list-sub">총 <strong>${r.total}회</strong> · ${r.timeText}</span>
+          </div>
+          <div class="list-sub">루틴 ${r.routine} · 🐶동반 ${r.withBaera} · ✈️개인 ${r.personal}</div>
+          <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${r.total ? Math.max(6, pct) : 0}%;"></div></div>
+        </button>
+        ${detailHtml}
+      </div>`;
+  }).join("");
 
   box.innerHTML = summaryHtml + rowsHtml;
 }
 
 function renderRankingLists() {
-  const earnedBox = document.getElementById("rankEarnedList");
-  const spentBox = document.getElementById("rankSpentList");
-  if (!earnedBox || !spentBox) return;
+  const titleEl = document.getElementById("rankMonthTitle");
+  const mainBox = document.getElementById("rankMainList");
+  const refBox = document.getElementById("rankAllTimeRef");
+  if (!mainBox || !refBox) return;
+
+  const year = statsMonthView.getFullYear();
+  const month = statsMonthView.getMonth() + 1;
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  if (titleEl) titleEl.textContent = `${year}년 ${month}월`;
+
+  // 월별 포인트 집계 (pointLogs 기준)
+  const monthly = {};
+  MEMBERS.forEach(m => { monthly[m] = { earned: 0, spent: 0, balance: 0 }; });
+  (state.pointLogs || []).forEach(l => {
+    if (!l || !(l.date || "").startsWith(prefix) || !monthly[l.who]) return;
+    const d = Number(l.delta) || 0;
+    if (d > 0) monthly[l.who].earned += d;
+    else if (d < 0) monthly[l.who].spent += Math.abs(d);
+    monthly[l.who].balance += d;
+  });
+
+  const metricMeta = {
+    balance: { label: `${month}월 순변동 (보유 기준)`, refTitle: "참고 · 전체 현재 보유 순위", barCls: "balance", signed: true },
+    earned: { label: `${month}월 적립 합계`, refTitle: "참고 · 전체 누적 적립 순위", barCls: "earned", signed: false },
+    spent: { label: `${month}월 사용 합계`, refTitle: "참고 · 전체 누적 사용 순위", barCls: "spent", signed: false }
+  }[rankingMetric];
+
+  const allTimeVal = (m) => {
+    if (rankingMetric === "balance") return getBalance(m);
+    if (rankingMetric === "earned") return (state.points[m] && state.points[m].earned) || 0;
+    return (state.points[m] && state.points[m].spent) || 0;
+  };
+  const monthVal = (m) => monthly[m][rankingMetric] || 0;
+  const fmt = (v, signed) => `${signed && v > 0 ? "+" : ""}${v}P`;
 
   const medals = ["🥇", "🥈", "🥉", "4️⃣"];
-  const earned = [...MEMBERS].sort((a, b) => state.points[b].earned - state.points[a].earned);
-  const spent = [...MEMBERS].sort((a, b) => state.points[b].spent - state.points[a].spent);
-  const maxEarned = Math.max(1, ...earned.map(m => state.points[m].earned || 0));
-  const maxSpent = Math.max(1, ...spent.map(m => state.points[m].spent || 0));
+  const mSorted = [...MEMBERS].sort((a, b) => monthVal(b) - monthVal(a) || allTimeVal(b) - allTimeVal(a));
+  const maxAbs = Math.max(1, ...mSorted.map(m => Math.max(0, monthVal(m))));
 
-  earnedBox.innerHTML = earned.map((m, i) => {
-    const val = state.points[m].earned || 0;
-    const pct = Math.round((val / maxEarned) * 100);
-    return `
-      <div class="stat-member-row">
-        <div class="stat-member-head"><span>${medals[i] || `${i + 1}등`} ${MEMBER_ICONS[m]} <strong>${m}</strong></span><strong>${val}P</strong></div>
-        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${val ? Math.max(5, pct) : 0}%;"></div></div>
-      </div>`;
-  }).join("");
+  mainBox.innerHTML = `<div class="list-sub" style="margin-bottom:6px; font-weight:700;">${metricMeta.label}</div>` +
+    mSorted.map((m, i) => {
+      const mv = monthVal(m);
+      const pct = mv > 0 ? Math.max(6, Math.round((mv / maxAbs) * 100)) : 0;
+      const valColor = rankingMetric === "balance" ? (mv > 0 ? "var(--green)" : mv < 0 ? "var(--red)" : "var(--on-surface)") : (rankingMetric === "earned" ? "var(--green)" : "var(--red)");
+      return `
+        <div class="rank-main-row">
+          <div class="rank-main-head">
+            <span>${medals[i] || `${i + 1}등`} ${MEMBER_ICONS[m]} <strong>${m}</strong></span>
+            <span class="rank-main-val" style="color:${valColor};">${fmt(mv, metricMeta.signed)}</span>
+          </div>
+          <div class="stat-bar-track"><div class="stat-bar-fill ${metricMeta.barCls}" style="width:${pct}%;"></div></div>
+        </div>`;
+    }).join("");
 
-  spentBox.innerHTML = spent.map((m, i) => {
-    const val = state.points[m].spent || 0;
-    const pct = Math.round((val / maxSpent) * 100);
-    return `
-      <div class="stat-member-row">
-        <div class="stat-member-head"><span>${medals[i] || `${i + 1}등`} ${MEMBER_ICONS[m]} <strong>${m}</strong></span><strong>${val}P</strong></div>
-        <div class="stat-bar-track"><div class="stat-bar-fill spent" style="width:${val ? Math.max(5, pct) : 0}%;"></div></div>
-      </div>`;
-  }).join("");
+  const aSorted = [...MEMBERS].sort((a, b) => allTimeVal(b) - allTimeVal(a));
+  refBox.innerHTML = `
+    <div class="rank-ref-title">${metricMeta.refTitle}</div>
+    <div class="rank-ref-grid">
+      ${aSorted.map((m, i) => `<div class="rank-ref-item"><span>${i + 1}위 ${MEMBER_ICONS[m]} ${m}</span><span>${allTimeVal(m)}P</span></div>`).join("")}
+    </div>`;
 }
 
 function openRankingModal(initialTab = "stats") {
@@ -1735,9 +1994,10 @@ function deleteHospital(id) {
 /* ==========================================================================
    [10. 외출 캘린더 & 한 줄 주간 보기 & 날짜 세부창 팝업]
    ========================================================================== */
+const MAX_SCH_QUICK_CHIPS = 5;
 const DEFAULT_SCH_STARTS = ["09:00", "10:00", "13:00", "14:00", "18:00"];
 const DEFAULT_SCH_ENDS = ["12:00", "17:00", "18:00", "20:00", "22:00"];
-const DEFAULT_SCH_MEMOS = ["출근", "학교", "병원", "약속", "장보기", "여행"];
+const DEFAULT_SCH_MEMOS = ["출근", "학교", "병원", "약속", "장보기"];
 let schAllDay = false;
 let schPrevStart = "14:00";
 let schPrevEnd = "18:00";
@@ -1746,15 +2006,54 @@ function isAllDaySchedule(s) {
   return !!(s && (s.allDay || (s.start === "00:00" && s.end === "23:59")));
 }
 
-function getFrequentScheduleValues(field, fallbacks, maxCount = 6, excludeVals = []) {
+function recordUserFavoriteTime(user, start, end, memo, allDay) {
+  if (!user) return;
+  if (!state.favoriteTimes || typeof state.favoriteTimes !== "object") state.favoriteTimes = {};
+  if (!state.favoriteTimes[user]) state.favoriteTimes[user] = { starts: {}, ends: {}, memos: {}, updatedAt: 0 };
+  const bucket = state.favoriteTimes[user];
+  const now = Date.now();
+  const bump = (map, val) => {
+    const key = String(val || "").trim();
+    if (!key) return;
+    const prev = map[key] || { c: 0, t: 0 };
+    map[key] = { c: (Number(prev.c) || 0) + 1, t: now };
+  };
+  if (!allDay) {
+    if (start && start !== "00:00") bump(bucket.starts, start);
+    if (end && end !== "23:59") bump(bucket.ends, end);
+  }
+  if (memo) bump(bucket.memos, memo);
+  bucket.updatedAt = now;
+  saveFavTimesBackup(state.favoriteTimes);
+}
+
+function getFrequentScheduleValuesForUser(user, field, fallbacks, maxCount = MAX_SCH_QUICK_CHIPS, excludeVals = []) {
   const exclude = new Set(excludeVals);
   const stats = new Map();
+  const mapKey = field === "start" ? "starts" : field === "end" ? "ends" : "memos";
+  const savedBucket = state.favoriteTimes && state.favoriteTimes[user] && state.favoriteTimes[user][mapKey];
+
+  if (savedBucket && typeof savedBucket === "object") {
+    Object.entries(savedBucket).forEach(([val, info]) => {
+      if (!val || exclude.has(val)) return;
+      stats.set(val, { count: Number(info.c) || 1, lastTs: Number(info.t) || 0 });
+    });
+  }
+
+  // 기존 일정 중 현재 사용자의 일정 기록도 중복 합산 없이 반영 (이전 기록 호환)
+  const schStats = new Map();
   (state.schedules || []).forEach(s => {
-    const val = String(s && s[field] || "").trim();
+    if (!s || s.who !== user) return;
+    const val = String(s[field] || "").trim();
     if (!val || exclude.has(val)) return;
-    const prev = stats.get(val) || { count: 0, lastTs: 0 };
-    stats.set(val, { count: prev.count + 1, lastTs: Math.max(prev.lastTs, Number(s.updatedAt) || 0) });
+    const prev = schStats.get(val) || { count: 0, lastTs: 0 };
+    schStats.set(val, { count: prev.count + 1, lastTs: Math.max(prev.lastTs, Number(s.updatedAt) || 0) });
   });
+  schStats.forEach((info, val) => {
+    const prev = stats.get(val) || { count: 0, lastTs: 0 };
+    stats.set(val, { count: Math.max(prev.count, info.count), lastTs: Math.max(prev.lastTs, info.lastTs) });
+  });
+
   const sorted = Array.from(stats.entries())
     .sort((a, b) => b[1].count - a[1].count || b[1].lastTs - a[1].lastTs)
     .map(([v]) => v);
@@ -1922,9 +2221,10 @@ function pickScheduleMemo(val) {
 }
 
 function renderScheduleQuickChips() {
-  const starts = getFrequentScheduleValues("start", DEFAULT_SCH_STARTS, 6, ["00:00"]);
-  const ends = getFrequentScheduleValues("end", DEFAULT_SCH_ENDS, 6, ["23:59"]);
-  const memos = getFrequentScheduleValues("memo", DEFAULT_SCH_MEMOS, 6);
+  const user = currentUser || "찬희";
+  const starts = getFrequentScheduleValuesForUser(user, "start", DEFAULT_SCH_STARTS, MAX_SCH_QUICK_CHIPS, ["00:00"]);
+  const ends = getFrequentScheduleValuesForUser(user, "end", DEFAULT_SCH_ENDS, MAX_SCH_QUICK_CHIPS, ["23:59"]);
+  const memos = getFrequentScheduleValuesForUser(user, "memo", DEFAULT_SCH_MEMOS, MAX_SCH_QUICK_CHIPS);
 
   const startBox = document.getElementById("schStartChips");
   const endBox = document.getElementById("schEndChips");
@@ -1957,6 +2257,8 @@ function syncScheduleQuickChips() {
 function openScheduleModal(ds, editId = "") {
   document.getElementById("schEditId").value = editId;
   document.getElementById("schDate").value = ds;
+  const dateLabelEl = document.getElementById("schDateLabel");
+  if (dateLabelEl) dateLabelEl.textContent = `📅 ${dayLabel(ds)} (${ds})`;
   schPrevStart = "14:00";
   schPrevEnd = "18:00";
   if (editId) {
@@ -2024,6 +2326,7 @@ function saveSchedule() {
         state.points[old.who].spent += cost; newDelta = -cost;
       } else if (type === "withBaera") { state.points[old.who].earned += bonus; newDelta = bonus; }
       state.schedules[idx] = { ...old, date: ds, type, start, end, allDay, memo, pointDelta: newDelta, updatedAt: Date.now() };
+      recordUserFavoriteTime(old.who || user, start, end, memo, allDay);
     }
   } else {
     let pointDelta = 0;
@@ -2037,6 +2340,7 @@ function saveSchedule() {
       addPointLog(user, bonus, `배라 동반 외출 (${ds})`);
     }
     state.schedules.push({ id: makeId(), date: ds, who: user, type, start, end, allDay, memo, pointDelta, updatedAt: Date.now() });
+    recordUserFavoriteTime(user, start, end, memo, allDay);
     addEventLog("일정 등록", `${ds} ${allDay ? "종일" : `${start}~${end}`} ${memo || type}`);
   }
   saveState(); closeModal("scheduleModal"); renderAll();
@@ -2545,8 +2849,9 @@ function runSplashScreen() {
 
 // 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=11");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=12");
 bindTabSwipe();
+bindModalSwipeClose();
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();
