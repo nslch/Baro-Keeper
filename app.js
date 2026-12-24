@@ -522,19 +522,77 @@ function selectUser(name) {
   toast(`${name}님으로 접속했어요!`);
 }
 
-function switchTab(tab) {
-  document.querySelectorAll(".tab-pane").forEach(p => p.classList.remove("active"));
-  document.getElementById("tab-" + tab).classList.add("active");
+const TAB_ORDER = ["status", "hospital", "home", "calendar", "wallet"];
+
+function openMenuModal() {
+  const iconEl = document.getElementById("menuUserIcon");
+  const nameEl = document.getElementById("menuUserName");
+  const ptEl = document.getElementById("menuUserPoint");
+  if (iconEl) iconEl.textContent = currentUser ? (MEMBER_ICONS[currentUser] || "👤") : "👤";
+  if (nameEl) nameEl.textContent = currentUser ? `${currentUser} (접속 중)` : "로그인이 필요해요";
+  if (ptEl) ptEl.textContent = `보유 점수 ${currentUser ? getBalance(currentUser) : 0} P`;
+  openModal("menuModal");
+}
+
+function switchTab(tab, slideDir = "") {
+  if (!TAB_ORDER.includes(tab)) return;
+  document.querySelectorAll(".tab-pane").forEach(p => {
+    p.classList.remove("active", "slide-from-right", "slide-from-left");
+  });
+  const target = document.getElementById("tab-" + tab);
+  if (target) {
+    // 방향성 슬라이드 애니메이션 리셋 후 재생
+    if (slideDir) {
+      void target.offsetWidth;
+      target.classList.add(slideDir === "left" ? "slide-from-left" : "slide-from-right");
+    }
+    target.classList.add("active");
+  }
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-function switchWalletSubtab(mode) {
-  const isWalk = mode === "walk";
-  document.getElementById("walletSubWalk").style.display = isWalk ? "block" : "none";
-  document.getElementById("walletSubPoints").style.display = isWalk ? "none" : "block";
-  document.getElementById("subtabWalkBtn").classList.toggle("active", isWalk);
-  document.getElementById("subtabPointsBtn").classList.toggle("active", !isWalk);
+function bindTabSwipe() {
+  const area = document.querySelector(".content");
+  if (!area || area._swipeBound) return;
+  area._swipeBound = true;
+
+  let startX = 0, startY = 0, startTs = 0, tracking = false;
+  const ignoreSelector = "input, textarea, select, canvas, svg, .segmented-control, .cal-grid, .week-strip-grid, .chip-select-wrap";
+
+  area.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    if (document.querySelector(".modal-backdrop.open")) return;
+    if (e.target && e.target.closest && e.target.closest(ignoreSelector)) return;
+    const t = e.touches[0];
+    startX = t.clientX;
+    startY = t.clientY;
+    startTs = Date.now();
+    tracking = true;
+  }, { passive: true });
+
+  area.addEventListener("touchend", (e) => {
+    if (!tracking || !e.changedTouches || !e.changedTouches.length) return;
+    tracking = false;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - startX;
+    const dy = t.clientY - startY;
+    const dt = Date.now() - startTs;
+    if (dt > 650 || Math.abs(dx) < 58 || Math.abs(dx) <= Math.abs(dy) * 1.6) return;
+
+    const activePane = document.querySelector(".tab-pane.active");
+    const curTab = activePane ? activePane.id.replace("tab-", "") : "home";
+    const curIdx = TAB_ORDER.indexOf(curTab);
+    if (curIdx < 0) return;
+
+    if (dx < 0 && curIdx < TAB_ORDER.length - 1) {
+      switchTab(TAB_ORDER[curIdx + 1], "right");
+    } else if (dx > 0 && curIdx > 0) {
+      switchTab(TAB_ORDER[curIdx - 1], "left");
+    }
+  }, { passive: true });
+
+  area.addEventListener("touchcancel", () => { tracking = false; }, { passive: true });
 }
 
 function checkPinLock() {
@@ -680,20 +738,69 @@ function addPointLog(who, delta, reason) {
   state.pointLogs.unshift({ id: makeId(), date: todayStr(), who, delta, reason, updatedAt: Date.now() });
   if (state.pointLogs.length > 200) state.pointLogs = state.pointLogs.slice(0, 200);
 }
-function renderPointsSection() {
+let pointsModalTab = "stats";
+let pointLogFilter = "all";
+let statsMonthView = new Date();
+
+function switchPointsModalTab(tab) {
+  pointsModalTab = (tab === "history" || tab === "transfer") ? tab : "stats";
+  const panes = { stats: "pointsPaneStats", history: "pointsPaneHistory", transfer: "pointsPaneTransfer" };
+  const tabs = { stats: "pTabStats", history: "pTabHistory", transfer: "pTabTransfer" };
+  Object.entries(panes).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = k === pointsModalTab ? "block" : "none";
+  });
+  Object.entries(tabs).forEach(([k, id]) => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle("active", k === pointsModalTab);
+  });
+  if (pointsModalTab === "stats") {
+    renderMonthlyOutingStats();
+    renderRankingLists();
+  } else if (pointsModalTab === "history") {
+    renderPointsSection();
+  } else if (pointsModalTab === "transfer") {
+    renderTransferSelect();
+  }
+}
+
+function setPointLogFilter(mode) {
+  pointLogFilter = mode === "mine" ? "mine" : "all";
+  document.getElementById("pLogFilterAll")?.classList.toggle("active", pointLogFilter === "all");
+  document.getElementById("pLogFilterMine")?.classList.toggle("active", pointLogFilter === "mine");
+  renderPointsSection();
+}
+
+function renderTransferSelect() {
   const sel = document.getElementById("transferTo");
+  if (!sel) return;
+  const prevVal = sel.value;
   const me = currentUser || "찬희";
-  sel.innerHTML = MEMBERS.filter(m => m !== me).map(m => `<option value="${m}">${MEMBER_ICONS[m]} ${m}</option>`).join("");
+  const options = MEMBERS.filter(m => m !== me);
+  sel.innerHTML = options.map(m => `<option value="${m}">${MEMBER_ICONS[m]} ${m}</option>`).join("");
+  if (prevVal && options.includes(prevVal)) sel.value = prevVal;
+}
+
+function renderPointsSection() {
+  renderTransferSelect();
+  const labelEl = document.getElementById("rankModalUserLabel");
+  const ptEl = document.getElementById("rankModalMyPoint");
+  if (labelEl) labelEl.textContent = currentUser ? `${MEMBER_ICONS[currentUser]} ${currentUser} 보유 점수` : "내 보유 점수";
+  if (ptEl) ptEl.textContent = `${currentUser ? getBalance(currentUser) : 0} P`;
+
   const logBox = document.getElementById("pointLogList");
-  const logs = state.pointLogs || [];
+  if (!logBox) return;
+  const me = currentUser || "";
+  const logs = (state.pointLogs || []).filter(l => pointLogFilter === "all" || !me || l.who === me);
   logBox.innerHTML = logs.length
     ? logs.slice(0, 50).map(l => `
         <div class="list-item">
           <div><strong>${MEMBER_ICONS[l.who] || ""} ${esc(l.who)}</strong><div class="list-sub">${esc(l.date)} · ${esc(l.reason)}</div></div>
           <strong style="color:${l.delta > 0 ? "var(--green)" : "var(--red)"};">${l.delta > 0 ? "+" : ""}${l.delta}P</strong>
         </div>`).join("")
-    : `<div class="list-sub">아직 기록된 포인트 변동 내역이 없습니다.</div>`;
+    : `<div class="list-sub" style="padding:12px 0; text-align:center;">표시할 포인트 변동 내역이 없습니다.</div>`;
 }
+
 function transferPoints() {
   const from = currentUser || "찬희";
   const to = document.getElementById("transferTo").value;
@@ -712,11 +819,114 @@ function transferPoints() {
   saveState(); renderAll();
   toast(`${to}에게 ${amount}P 양도 완료!`);
 }
-function openRankingModal() {
+
+function changeStatsMonth(delta) {
+  statsMonthView = new Date(statsMonthView.getFullYear(), statsMonthView.getMonth() + delta, 1);
+  renderMonthlyOutingStats();
+}
+
+function formatDurationMinutes(mins) {
+  const m = Math.max(0, Math.round(mins));
+  const h = Math.floor(m / 60);
+  const rm = m % 60;
+  if (h > 0 && rm > 0) return `${h}시간 ${rm}분`;
+  if (h > 0) return `${h}시간`;
+  return `${rm}분`;
+}
+
+function renderMonthlyOutingStats() {
+  const titleEl = document.getElementById("statsMonthTitle");
+  const box = document.getElementById("monthlyOutingStats");
+  if (!titleEl || !box) return;
+
+  const year = statsMonthView.getFullYear();
+  const month = statsMonthView.getMonth() + 1;
+  const prefix = `${year}-${String(month).padStart(2, "0")}`;
+  titleEl.textContent = `${year}년 ${month}월`;
+
+  const monthItems = (state.schedules || []).filter(s => (s.date || "").startsWith(prefix));
+  const perMember = {};
+  MEMBERS.forEach(m => { perMember[m] = { routine: 0, withBaera: 0, personal: 0, total: 0, mins: 0, allDayCnt: 0 }; });
+
+  let sumRoutine = 0, sumWith = 0, sumPersonal = 0;
+  monthItems.forEach(s => {
+    const rec = perMember[s.who];
+    if (!rec) return;
+    rec.total++;
+    if (s.type === "withBaera") { rec.withBaera++; sumWith++; }
+    else if (s.type === "personal") { rec.personal++; sumPersonal++; }
+    else { rec.routine++; sumRoutine++; }
+    if (isAllDaySchedule(s)) rec.allDayCnt++;
+    else rec.mins += Math.max(0, toMin(s.end) - toMin(s.start));
+  });
+
+  const maxTotal = Math.max(1, ...MEMBERS.map(m => perMember[m].total));
+  const summaryHtml = `
+    <div class="stats-summary-row">
+      <div class="stat-mini-box"><div class="label">전체 외출</div><div class="val">${monthItems.length}건</div></div>
+      <div class="stat-mini-box"><div class="label">루틴</div><div class="val">${sumRoutine}건</div></div>
+      <div class="stat-mini-box"><div class="label">🐶 동반</div><div class="val" style="color:var(--blue);">${sumWith}건</div></div>
+      <div class="stat-mini-box"><div class="label">✈️ 개인</div><div class="val" style="color:var(--orange);">${sumPersonal}건</div></div>
+    </div>`;
+
+  const rowsHtml = monthItems.length
+    ? MEMBERS.map(m => {
+        const r = perMember[m];
+        const pct = Math.round((r.total / maxTotal) * 100);
+        const timeParts = [];
+        if (r.allDayCnt > 0) timeParts.push(`종일 ${r.allDayCnt}일`);
+        if (r.mins > 0) timeParts.push(formatDurationMinutes(r.mins));
+        const timeText = timeParts.length ? timeParts.join(" + ") : "0분";
+        return `
+          <div class="stat-member-row">
+            <div class="stat-member-head">
+              <strong>${MEMBER_ICONS[m]} ${m}</strong>
+              <span class="list-sub">총 <strong>${r.total}회</strong> · ${timeText}</span>
+            </div>
+            <div class="list-sub">루틴 ${r.routine} · 🐶동반 ${r.withBaera} · ✈️개인 ${r.personal}</div>
+            <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${r.total ? Math.max(6, pct) : 0}%;"></div></div>
+          </div>`;
+      }).join("")
+    : `<div class="list-sub" style="padding:10px 0; text-align:center;">${year}년 ${month}월 외출 일정이 없습니다.</div>`;
+
+  box.innerHTML = summaryHtml + rowsHtml;
+}
+
+function renderRankingLists() {
+  const earnedBox = document.getElementById("rankEarnedList");
+  const spentBox = document.getElementById("rankSpentList");
+  if (!earnedBox || !spentBox) return;
+
+  const medals = ["🥇", "🥈", "🥉", "4️⃣"];
   const earned = [...MEMBERS].sort((a, b) => state.points[b].earned - state.points[a].earned);
   const spent = [...MEMBERS].sort((a, b) => state.points[b].spent - state.points[a].spent);
-  document.getElementById("rankEarnedList").innerHTML = earned.map((m, i) => `<div class="list-item"><span>${i + 1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].earned}P</strong></div>`).join("");
-  document.getElementById("rankSpentList").innerHTML = spent.map((m, i) => `<div class="list-item"><span>${i + 1}등 ${MEMBER_ICONS[m]} ${m}</span><strong>${state.points[m].spent}P</strong></div>`).join("");
+  const maxEarned = Math.max(1, ...earned.map(m => state.points[m].earned || 0));
+  const maxSpent = Math.max(1, ...spent.map(m => state.points[m].spent || 0));
+
+  earnedBox.innerHTML = earned.map((m, i) => {
+    const val = state.points[m].earned || 0;
+    const pct = Math.round((val / maxEarned) * 100);
+    return `
+      <div class="stat-member-row">
+        <div class="stat-member-head"><span>${medals[i] || `${i + 1}등`} ${MEMBER_ICONS[m]} <strong>${m}</strong></span><strong>${val}P</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill" style="width:${val ? Math.max(5, pct) : 0}%;"></div></div>
+      </div>`;
+  }).join("");
+
+  spentBox.innerHTML = spent.map((m, i) => {
+    const val = state.points[m].spent || 0;
+    const pct = Math.round((val / maxSpent) * 100);
+    return `
+      <div class="stat-member-row">
+        <div class="stat-member-head"><span>${medals[i] || `${i + 1}등`} ${MEMBER_ICONS[m]} <strong>${m}</strong></span><strong>${val}P</strong></div>
+        <div class="stat-bar-track"><div class="stat-bar-fill spent" style="width:${val ? Math.max(5, pct) : 0}%;"></div></div>
+      </div>`;
+  }).join("");
+}
+
+function openRankingModal(initialTab = "stats") {
+  renderPointsSection();
+  switchPointsModalTab(initialTab);
   openModal("rankingModal");
 }
 
@@ -858,7 +1068,7 @@ function renderGirthChart(targetG) {
     data,
     target: targetG,
     unit: "cm",
-    color: "#1D7A64",
+    color: "#9C5A2C",
     gradId: "girthAreaGrad",
     emptyMsg: "카메라나 줄자로 배 둘레를 재면 변화 그래프가 그려집니다.",
     decimals: 1
@@ -866,7 +1076,7 @@ function renderGirthChart(targetG) {
 
   listEl.innerHTML = [...data].reverse().slice(0, 5).map(g => {
     const methodBadge = g.method === "camera"
-      ? `<span class="badge badge-teal" style="padding:2px 7px; font-size:10px;">📷 카메라</span>`
+      ? `<span class="badge badge-girth" style="padding:2px 7px; font-size:10px;">📷 카메라</span>`
       : `<span class="badge badge-orange" style="padding:2px 7px; font-size:10px;">✏️ 줄자</span>`;
     return `
       <div class="list-item">
@@ -1215,10 +1425,10 @@ function drawGirthCanvas() {
   updateGirthComputation();
 
   if (girthWiz.step === 1) {
-    drawSegment(girthWiz.cardPts, "#FFB347", "#E58E35", `${girthWiz.cardRefCm.toFixed(2)} cm`, true, true);
+    drawSegment(girthWiz.cardPts, "#F2A93B", "#D97A22", `${girthWiz.cardRefCm.toFixed(2)} cm`, true, true);
   } else if (girthWiz.step === 2) {
-    drawSegment(girthWiz.cardPts, "rgba(255, 190, 95, 0.72)", "#E58E35", `기준 ${girthWiz.cardRefCm.toFixed(2)}cm`, false, false);
-    drawSegment(girthWiz.bellyPts, "#36D1A6", "#1D7A64", `폭 ${girthWiz.computedWidthCm.toFixed(1)}cm`, true, true);
+    drawSegment(girthWiz.cardPts, "rgba(242, 169, 59, 0.72)", "#D97A22", `기준 ${girthWiz.cardRefCm.toFixed(2)}cm`, false, false);
+    drawSegment(girthWiz.bellyPts, "#E07A47", "#9C5A2C", `폭 ${girthWiz.computedWidthCm.toFixed(1)}cm`, true, true);
   }
 
   // 드래그 중 확대 돋보기 (손가락에 가려지지 않게 자동 상/하 배치)
@@ -1249,7 +1459,7 @@ function drawGirthCanvas() {
     ctx.drawImage(photo, srcX - sampleW / 2, srcY - sampleH / 2, sampleW, sampleH, lCx - radius, lCy - radius, radius * 2, radius * 2);
 
     // 십자선
-    ctx.strokeStyle = girthWiz.activeHandle.group === "card" ? "#FFB347" : "#36D1A6";
+    ctx.strokeStyle = girthWiz.activeHandle.group === "card" ? "#F2A93B" : "#E07A47";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(lCx - 12, lCy); ctx.lineTo(lCx + 12, lCy);
@@ -1846,102 +2056,231 @@ function deleteSchedule(id) {
 
 
 /* ==========================================================================
-   [11. 산책 GPS 측정 & 연속 산책 스트릭]
+   [11. 산책 GPS 측정 · 반환점 추적 · 통합 통계/기록]
    ========================================================================== */
-function renderWalkStreak() {
+let walkFilterMode = "all";
+
+function calcWalkStreak() {
   const dateSet = new Set(state.walks.map(w => w.date));
-  let streak = 0; const cur = new Date();
+  let streak = 0;
+  const cur = new Date();
   if (!dateSet.has(formatLocalDate(cur))) cur.setDate(cur.getDate() - 1);
   while (dateSet.has(formatLocalDate(cur))) { streak++; cur.setDate(cur.getDate() - 1); }
-  const wsDate = new Date(); wsDate.setDate(wsDate.getDate() - 6);
-  const weekWalks = state.walks.filter(w => w.date >= formatLocalDate(wsDate));
-  const totalMin = weekWalks.reduce((a, b) => a + (Number(b.minutes) || 0), 0);
-  const totalKm = (weekWalks.reduce((a, b) => a + (Number(b.meters) || 0), 0) / 1000).toFixed(2);
-  document.getElementById("walkStreakBox").innerHTML = `
-    <div class="summary-row">
-      <div class="summary-box"><div class="label">연속 산책</div><div class="val" style="color:var(--orange);">${streak}일 🔥</div></div>
-      <div class="summary-box"><div class="label">최근 7일 횟수</div><div class="val">${weekWalks.length}회</div></div>
-      <div class="summary-box"><div class="label">총 거리/시간</div><div class="val">${totalKm}km · ${totalMin}분</div></div>
-    </div>`;
+  return streak;
 }
-function renderWalkSummaryInto(targetId) {
-  const box = document.getElementById(targetId), last = state.walks[0];
+
+function formatDist(meters) {
+  const m = Math.round(Number(meters) || 0);
+  return m >= 1000 ? `${(m / 1000).toFixed(2)}km` : `${m}m`;
+}
+
+function formatTurnaroundHtml(turnaround) {
+  if (!turnaround) return "";
+  const label = esc(turnaround.address || (turnaround.lat != null ? `${Number(turnaround.lat).toFixed(4)}, ${Number(turnaround.lon).toFixed(4)}` : "기록됨"));
+  const distText = turnaround.distM > 0 ? ` (출발점 기준 ${formatDist(turnaround.distM)})` : "";
+  const inner = turnaround.lat != null && turnaround.lon != null
+    ? `<a class="turnaround-link" href="https://maps.google.com/?q=${encodeURIComponent(`${turnaround.lat},${turnaround.lon}`)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">${label}</a>`
+    : `<span>${label}</span>`;
+  return `<div class="turnaround-row"><span>🚩 반환점:</span>${inner}<span>${distText}</span></div>`;
+}
+
+function setWalkFilter(mode) {
+  walkFilterMode = (mode === "7d" || mode === "month") ? mode : "all";
+  document.getElementById("walkFilterAll")?.classList.toggle("active", walkFilterMode === "all");
+  document.getElementById("walkFilter7d")?.classList.toggle("active", walkFilterMode === "7d");
+  document.getElementById("walkFilterMonth")?.classList.toggle("active", walkFilterMode === "month");
+  renderWalkStatsAndHistory();
+}
+
+function renderWalkStatsAndHistory() {
+  const streak = calcWalkStreak();
+  const wsDate = new Date(); wsDate.setDate(wsDate.getDate() - 6);
+  const weekStartStr = formatLocalDate(wsDate);
+  const monthPrefix = todayStr().slice(0, 7);
+
+  const weekWalks = state.walks.filter(w => w.date >= weekStartStr);
+  const totalMin = weekWalks.reduce((a, b) => a + (Number(b.minutes) || 0), 0);
+  const totalM = weekWalks.reduce((a, b) => a + (Number(b.meters) || 0), 0);
+
+  const badgeEl = document.getElementById("walkStreakBadge");
+  if (badgeEl) badgeEl.textContent = streak > 0 ? `${streak}일 연속 🔥` : "연속 0일";
+
+  const statsRow = document.getElementById("walkStatsRow");
+  if (statsRow) {
+    statsRow.innerHTML = `
+      <div class="summary-box"><div class="label">연속 산책</div><div class="val" style="color:var(--orange);">${streak}일</div></div>
+      <div class="summary-box"><div class="label">최근 7일</div><div class="val">${weekWalks.length}회</div></div>
+      <div class="summary-box"><div class="label">7일 누적</div><div class="val">${formatDist(totalM)} · ${totalMin}분</div></div>`;
+  }
+
+  const listEl = document.getElementById("walkHistory");
+  if (!listEl) return;
+  const filtered = state.walks.filter(w => {
+    if (walkFilterMode === "7d") return (w.date || "") >= weekStartStr;
+    if (walkFilterMode === "month") return (w.date || "").startsWith(monthPrefix);
+    return true;
+  });
+
+  listEl.innerHTML = filtered.length
+    ? filtered.map(w => `
+        <div class="list-item" style="align-items:flex-start;">
+          <div style="flex:1; min-width:0;">
+            <div><strong>${esc(w.who)} · ${w.minutes}분 (${formatDist(w.meters)})</strong></div>
+            <div class="list-sub">${esc(w.date)} · +${w.points}P</div>
+            ${formatTurnaroundHtml(w.turnaround)}
+          </div>
+          <button class="mini-btn del" onclick="deleteWalk('${esc(w.id)}')">삭제</button>
+        </div>`).join("")
+    : `<div class="list-sub" style="padding:12px 0; text-align:center;">선택한 기간의 산책 기록이 없습니다.</div>`;
+}
+
+function renderHomeWalkSummary() {
+  const box = document.getElementById("homeWalkSummary");
+  if (!box) return;
+  const last = state.walks[0];
+  const streak = calcWalkStreak();
   if (!last) {
     box.innerHTML = `<div class="card-title"><span>🐾 최근 산책 요약</span></div><div class="list-sub">아직 산책 기록이 없습니다.</div>`;
     return;
   }
   box.innerHTML = `
-    <div class="card-title"><span>🐾 최근 산책 요약</span><span class="list-sub">${esc(last.date)} · ${esc(last.who)}</span></div>
+    <div class="card-title">
+      <span>🐾 최근 산책 · ${streak > 0 ? `${streak}일 연속 🔥` : esc(last.date)}</span>
+      <span class="list-sub">${esc(last.who)}</span>
+    </div>
     <div class="summary-row">
       <div class="summary-box"><div class="label">산책 시간</div><div class="val">${last.minutes}분</div></div>
-      <div class="summary-box"><div class="label">이동 거리</div><div class="val">${last.meters >= 1000 ? (last.meters / 1000).toFixed(2) + "km" : last.meters + "m"}</div></div>
+      <div class="summary-box"><div class="label">이동 거리</div><div class="val">${formatDist(last.meters)}</div></div>
       <div class="summary-box"><div class="label">획득 점수</div><div class="val">+${last.points}P</div></div>
-    </div>`;
+    </div>
+    ${last.turnaround ? `<div style="margin-top:8px;">${formatTurnaroundHtml(last.turnaround)}</div>` : ""}`;
 }
+
 function haversine(lat1, lon1, lat2, lon2) {
   const R = 6371000, toRad = x => x * Math.PI / 180;
   const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-async function fetchAddress(lat, lon) {
+
+async function reverseGeocodeShort(lat, lon, timeoutMs = 4000) {
+  const fallback = `${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+  const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
   try {
-    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ko`);
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}&accept-language=ko`,
+      ctrl ? { signal: ctrl.signal } : undefined
+    );
     const data = await res.json();
-    state.lastAddress = data.display_name ? data.display_name.split(",").slice(0, 3).join(" ") : `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
-  } catch { state.lastAddress = `${lat.toFixed(4)}, ${lon.toFixed(4)}`; }
+    if (data && data.display_name) {
+      return data.display_name.split(",").map(s => s.trim()).filter(Boolean).slice(0, 3).join(" ");
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function fetchAddress(lat, lon) {
+  state.lastAddress = await reverseGeocodeShort(lat, lon);
   saveState(); renderAll();
 }
+
 function updateCurrentLocation() {
   if (!navigator.geolocation) return toast("위치 기능을 지원하지 않습니다.");
   navigator.geolocation.getCurrentPosition(pos => fetchAddress(pos.coords.latitude, pos.coords.longitude), () => toast("위치 권한을 허용해 주세요."), { enableHighAccuracy: true });
 }
+
 async function requestWakeLock() { try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch {} }
+
 function startGpsWatch() {
   if (!navigator.geolocation || watchId !== null) return;
   watchId = navigator.geolocation.watchPosition(pos => {
     if (!state.activeWalk) return;
-    if (lastPos) state.activeWalk.meters += haversine(lastPos.lat, lastPos.lon, pos.coords.latitude, pos.coords.longitude);
-    else fetchAddress(pos.coords.latitude, pos.coords.longitude);
-    lastPos = { lat: pos.coords.latitude, lon: pos.coords.longitude };
-    document.getElementById("walkLocInfo").textContent = `📍 ${state.lastAddress || "위치 수신 중..."}`;
+    const lat = pos.coords.latitude, lon = pos.coords.longitude;
+    if (!state.activeWalk.startPos) {
+      state.activeWalk.startPos = { lat, lon };
+    }
+    if (lastPos) {
+      const seg = haversine(lastPos.lat, lastPos.lon, lat, lon);
+      state.activeWalk.meters += seg;
+    } else {
+      fetchAddress(lat, lon);
+    }
+    // 출발점 기준 가장 멀리 간 곳(반환점) 실시간 갱신
+    const distFromStart = haversine(state.activeWalk.startPos.lat, state.activeWalk.startPos.lon, lat, lon);
+    if (!state.activeWalk.farthest || distFromStart > (Number(state.activeWalk.farthest.distM) || 0)) {
+      state.activeWalk.farthest = { lat, lon, distM: Math.round(distFromStart), time: nowTimeStr() };
+    }
+    lastPos = { lat, lon };
     updateWalkUI();
   }, () => {}, { enableHighAccuracy: true });
 }
+
 function updateWalkUI() {
   if (!state.activeWalk) return;
   const r = state.rules || DEFAULT_RULES;
   const sec = Math.floor((Date.now() - state.activeWalk.startTs) / 1000), min = Math.floor(sec / 60), meters = Math.round(state.activeWalk.meters);
   const pts = r.walkBase + (min * r.walkPerMin) + (Math.floor(meters / 100) * r.walkPer100m);
   document.getElementById("walkTime").textContent = `${min}분 ${sec % 60}초`;
-  document.getElementById("walkDist").textContent = `${meters} m`;
+  document.getElementById("walkDist").textContent = formatDist(meters);
   document.getElementById("walkEstPts").textContent = `${pts} P`;
+  const locEl = document.getElementById("walkLocInfo");
+  if (locEl) {
+    const farDist = state.activeWalk.farthest && state.activeWalk.farthest.distM > 0
+      ? ` · 🚩 반환점 직선 ${formatDist(state.activeWalk.farthest.distM)}`
+      : "";
+    locEl.textContent = `📍 ${state.lastAddress || "위치 수신 중..."}${farDist}`;
+  }
 }
-function toggleWalk() {
+
+async function toggleWalk() {
   const r = state.rules || DEFAULT_RULES;
   if (!state.activeWalk) {
-    state.activeWalk = { who: currentUser || "찬희", startTs: Date.now(), meters: 0 };
+    state.activeWalk = { who: currentUser || "찬희", startTs: Date.now(), meters: 0, startPos: null, farthest: null };
     lastPos = null; walkTimerId = setInterval(updateWalkUI, 1000);
     requestWakeLock(); startGpsWatch();
     addEventLog("산책 시작", "배라 산책을 시작했어요!");
     saveState(); renderAll();
   } else {
+    const wBtn = document.getElementById("walkToggleBtn");
+    if (wBtn) { wBtn.disabled = true; wBtn.textContent = "⏳ 반환점 저장 중..."; }
     clearInterval(walkTimerId); walkTimerId = null;
     if (watchId !== null && navigator.geolocation) { navigator.geolocation.clearWatch(watchId); watchId = null; }
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
-    const min = Math.max(1, Math.floor((Date.now() - state.activeWalk.startTs) / 60000));
-    const meters = Math.round(state.activeWalk.meters);
+
+    const active = state.activeWalk;
+    const min = Math.max(1, Math.floor((Date.now() - active.startTs) / 60000));
+    const meters = Math.round(active.meters);
     const pts = r.walkBase + (min * r.walkPerMin) + (Math.floor(meters / 100) * r.walkPer100m);
-    const who = state.activeWalk.who;
-    state.walks.unshift({ id: makeId(), who, date: todayStr(), minutes: min, meters, points: pts, updatedAt: Date.now() });
+    const who = active.who;
+
+    let turnaround = null;
+    if (active.farthest && active.farthest.lat != null && active.farthest.lon != null) {
+      const addr = await reverseGeocodeShort(active.farthest.lat, active.farthest.lon, 4000);
+      turnaround = {
+        lat: active.farthest.lat,
+        lon: active.farthest.lon,
+        distM: Math.round(active.farthest.distM || 0),
+        time: active.farthest.time || nowTimeStr(),
+        address: addr
+      };
+    }
+
+    state.walks.unshift({ id: makeId(), who, date: todayStr(), minutes: min, meters, points: pts, turnaround, updatedAt: Date.now() });
     state.points[who].earned += pts;
-    addPointLog(who, pts, `산책 완료 (${min}분, ${meters}m)`);
-    addEventLog("산책 완료", `${min}분, ${meters}m (+${pts}P)`);
+    addPointLog(who, pts, `산책 완료 (${min}분, ${formatDist(meters)})`);
+    addEventLog("산책 완료", `${min}분, ${formatDist(meters)}${turnaround ? ` · 반환점 ${turnaround.address}` : ""} (+${pts}P)`);
     state.activeWalk = null;
+    if (wBtn) wBtn.disabled = false;
     saveState(); renderAll();
     toast(`산책 완료! ${who}님에게 +${pts}P 적립!`);
   }
 }
+
 function deleteWalk(id) {
   const w = state.walks.find(x => x.id === id);
   if (!w || !confirm("이 산책 기록을 삭제하고 적립된 점수를 회수할까요?")) return;
@@ -1957,10 +2296,15 @@ function deleteWalk(id) {
    ========================================================================== */
 function renderAll() {
   const r = state.rules || DEFAULT_RULES;
-  document.getElementById("userChip").textContent = currentUser ? `${MEMBER_ICONS[currentUser]} ${currentUser}` : "로그인";
   const bal = currentUser ? getBalance(currentUser) : 0;
   document.getElementById("calMyPoint").textContent = `${bal} P ▾`;
   document.getElementById("walletMyPoint").textContent = `${bal} P ▾`;
+  const mIcon = document.getElementById("menuUserIcon");
+  const mName = document.getElementById("menuUserName");
+  const mPt = document.getElementById("menuUserPoint");
+  if (mIcon) mIcon.textContent = currentUser ? (MEMBER_ICONS[currentUser] || "👤") : "👤";
+  if (mName) mName.textContent = currentUser ? `${currentUser} (접속 중)` : "로그인이 필요해요";
+  if (mPt) mPt.textContent = `보유 점수 ${bal} P`;
   document.getElementById("walkRuleText").textContent = `기본 ${r.walkBase}P + 1분당 ${r.walkPerMin}P + 100m당 ${r.walkPer100m}P`;
   document.getElementById("schWithBaeraSub").textContent = `+${r.withBaeraBonus}점`;
   document.getElementById("schPersonalSub").textContent = `-${r.personalCost}점`;
@@ -1994,12 +2338,12 @@ function renderAll() {
     } else if (targetG > 0) {
       gAlertEl.innerHTML = currentG > targetG
         ? `<div class="badge badge-red">📏 목표 배 둘레(${targetG.toFixed(1)}cm) ${(currentG - targetG).toFixed(1)}cm 초과</div>`
-        : `<div class="badge badge-teal">📏 목표 배 둘레(${targetG.toFixed(1)}cm) 범위 (${+(targetG - currentG).toFixed(1)}cm 여유)</div>`;
+        : `<div class="badge badge-girth">📏 목표 배 둘레(${targetG.toFixed(1)}cm) 범위 (${+(targetG - currentG).toFixed(1)}cm 여유)</div>`;
     } else {
       const sortedG = [...(state.girthHistory || [])].sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.updatedAt || 0) - (a.updatedAt || 0));
       if (sortedG.length >= 2) {
         const diff = +(Number(sortedG[0].value) - Number(sortedG[1].value)).toFixed(1);
-        gAlertEl.innerHTML = `<div class="badge ${diff > 0 ? "badge-orange" : "badge-teal"}">📏 이전 배 둘레 대비 ${diff > 0 ? "+" : ""}${diff.toFixed(1)}cm</div>`;
+        gAlertEl.innerHTML = `<div class="badge ${diff > 0 ? "badge-orange" : "badge-girth"}">📏 이전 배 둘레 대비 ${diff > 0 ? "+" : ""}${diff.toFixed(1)}cm</div>`;
       } else {
         gAlertEl.innerHTML = "";
       }
@@ -2082,26 +2426,24 @@ function renderAll() {
       ${st.out ? `<div class="member-return">${st.allDay ? "종일 외출" : `${esc(st.returnTime)} 귀가 예정`}</div>` : ""}</div></div>`;
   }).join("");
 
-  try { renderWalkSummaryInto("homeWalkSummary"); } catch {}
+  try { renderHomeWalkSummary(); } catch {}
   try { renderHospitalSummaryInto("homeHospitalCard"); } catch {}
   try { renderWeeklyFamilySchedule(); } catch {}
   try { renderCalendar(); } catch {}
-  try { renderWalkStreak(); } catch {}
-  try { renderWalkSummaryInto("walletWalkSummary"); } catch {}
+  try { renderWalkStatsAndHistory(); } catch {}
   try { renderPointsSection(); } catch {}
-
-  document.getElementById("walkHistory").innerHTML = state.walks.length
-    ? state.walks.map(w => `<div class="list-item">
-        <div><strong>${esc(w.who)} · ${w.minutes}분 (${w.meters}m)</strong><div class="list-sub">${esc(w.date)} · +${w.points}P</div></div>
-        <button class="mini-btn del" onclick="deleteWalk('${esc(w.id)}')">삭제</button></div>`).join("")
-    : `<div class="list-sub">산책 기록이 없습니다.</div>`;
+  try { renderMonthlyOutingStats(); renderRankingLists(); } catch {}
 
   const wBtn = document.getElementById("walkToggleBtn");
   if (state.activeWalk) {
     wBtn.textContent = "🏁 산책 완료!"; wBtn.className = "btn btn-danger";
     if (!walkTimerId) walkTimerId = setInterval(updateWalkUI, 1000);
     updateWalkUI();
-  } else { wBtn.textContent = "🐾 산책 가자!"; wBtn.className = "btn btn-primary"; }
+  } else {
+    wBtn.textContent = "🐾 산책 가자!"; wBtn.className = "btn btn-primary";
+    const locEl = document.getElementById("walkLocInfo");
+    if (locEl) locEl.textContent = state.lastAddress ? `📍 최근 위치: ${state.lastAddress}` : "산책을 시작하면 거리와 반환점을 자동 기록해요.";
+  }
 }
 
 
@@ -2203,7 +2545,8 @@ function runSplashScreen() {
 
 // 앱 실행
 clearOldAppCaches();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=10");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js?v=11");
+bindTabSwipe();
 renderAll();
 checkPinLock();
 checkBirthdayAlerts();

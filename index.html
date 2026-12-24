@@ -14,7 +14,7 @@
   <link rel="manifest" href="manifest.json?v=5" />
   <link rel="icon" type="image/png" href="icon.png" />
   <link rel="apple-touch-icon" href="icon.png" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
 </head>
 <body>
   <!-- 스플래시 화면 레이어 -->
@@ -43,9 +43,8 @@
         <span>배라 지킴이</span>
       </button>
       <div class="topbar-actions">
-        <button class="chip-btn" onclick="openSettingsModal()" title="설정">⚙️</button>
-        <button class="chip-btn" id="syncBtn" onclick="syncFromCloud(true)">🔄 동기화</button>
-        <button class="chip-btn user-chip" id="userChip" onclick="openLoginModal()">로그인</button>
+        <button class="chip-btn" id="syncBtn" onclick="syncFromCloud(true)" aria-label="동기화">🔄 동기화</button>
+        <button class="chip-btn icon-menu-btn" id="menuBtn" onclick="openMenuModal()" aria-label="메뉴 열기" title="메뉴">☰</button>
       </div>
     </header>
 
@@ -57,7 +56,7 @@
             <span>📊 배라 체형 · 건강</span>
             <div class="inline-badges">
               <button class="mini-btn" id="targetWeightBadge" onclick="openTargetWeightModal()">목표 7.0kg</button>
-              <button class="mini-btn mini-btn-teal" id="targetGirthBadge" onclick="openTargetGirthModal()">둘레 목표</button>
+              <button class="mini-btn mini-btn-girth" id="targetGirthBadge" onclick="openTargetGirthModal()">둘레 목표</button>
             </div>
           </div>
 
@@ -72,7 +71,7 @@
               <div class="kpi-label">📏 배 둘레</div>
               <div class="kpi-value" id="girthValue">- cm</div>
               <div class="kpi-sub" id="girthDate">최근 측정일: 없음</div>
-              <button class="btn btn-teal btn-xs" onclick="openGirthMeasureModal()">📷 카메라 측정</button>
+              <button class="btn btn-girth btn-xs" onclick="openGirthMeasureModal()">📷 카메라 측정</button>
             </div>
           </div>
 
@@ -107,11 +106,11 @@
         <div class="card girth-cta-card">
           <div class="card-title" style="margin-bottom:6px;">
             <span>📷 카메라 배 둘레 간편 측정</span>
-            <span class="badge badge-teal">신용카드 기준</span>
+            <span class="badge badge-girth">신용카드 기준</span>
           </div>
           <p class="helper-copy">배라 배 위에 신용카드 한 장을 올리고 위에서 찍으면 근사치를 자동 계산해요.</p>
           <div class="cta-row">
-            <button class="btn btn-teal" onclick="openGirthMeasureModal()">📷 카메라로 측정</button>
+            <button class="btn btn-girth" onclick="openGirthMeasureModal()">📷 카메라로 측정</button>
             <button class="btn btn-secondary" onclick="openGirthManualModal()">✏️ 직접 입력</button>
           </div>
         </div>
@@ -182,7 +181,7 @@
       <section class="tab-pane" id="tab-calendar">
         <div class="top-point-bar">
           <span style="font-size:13px; font-weight:800;">내 보유 점수</span>
-          <button class="badge-point" onclick="openRankingModal()" id="calMyPoint">0 P ▾</button>
+          <button class="badge-point" onclick="openRankingModal('stats')" id="calMyPoint">0 P ▾</button>
         </div>
 
         <div class="card">
@@ -217,58 +216,33 @@
       <section class="tab-pane" id="tab-wallet">
         <div class="top-point-bar">
           <span style="font-size:13px; font-weight:800;">내 보유 점수</span>
-          <button class="badge-point" onclick="openRankingModal()" id="walletMyPoint">0 P ▾</button>
+          <button class="badge-point" onclick="openRankingModal('stats')" id="walletMyPoint">0 P ▾</button>
         </div>
 
-        <div class="subtab-bar">
-          <button class="subtab-btn active" id="subtabWalkBtn" onclick="switchWalletSubtab('walk')">🐾 산책 측정·기록</button>
-          <button class="subtab-btn" id="subtabPointsBtn" onclick="switchWalletSubtab('points')">💰 포인트 내역·양도</button>
+        <div class="card">
+          <div class="card-title"><span>⏱️ 실시간 산책 측정</span></div>
+          <div class="summary-row" style="margin-bottom:10px;">
+            <div class="summary-box"><div class="label">시간</div><div class="val" id="walkTime">0분 0초</div></div>
+            <div class="summary-box"><div class="label">거리</div><div class="val" id="walkDist">0 m</div></div>
+            <div class="summary-box"><div class="label">예상 점수</div><div class="val" id="walkEstPts">0 P</div></div>
+          </div>
+          <div class="list-sub" id="walkRuleText" style="margin-bottom:4px;"></div>
+          <div class="list-sub" id="walkLocInfo" style="margin-bottom:10px;"></div>
+          <button class="btn btn-primary" id="walkToggleBtn" onclick="toggleWalk()">🐾 산책 가자!</button>
         </div>
 
-        <div id="walletSubWalk">
-          <div class="card">
-            <div class="card-title"><span>⏱️ 실시간 산책 측정</span></div>
-            <div class="summary-row" style="margin-bottom:8px;">
-              <div class="summary-box"><div class="label">시간</div><div class="val" id="walkTime">0분 0초</div></div>
-              <div class="summary-box"><div class="label">거리</div><div class="val" id="walkDist">0 m</div></div>
-              <div class="summary-box"><div class="label">예상 점수</div><div class="val" id="walkEstPts">0 P</div></div>
-            </div>
-            <div class="list-sub" id="walkRuleText" style="margin-bottom:4px;"></div>
-            <div class="list-sub" id="walkLocInfo" style="margin-bottom:10px;"></div>
-            <button class="btn btn-primary" id="walkToggleBtn" onclick="toggleWalk()">🐾 산책 가자!</button>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">
+            <span>🐾 산책 통계 & 기록</span>
+            <span class="badge badge-orange" id="walkStreakBadge">0일 연속</span>
           </div>
-
-          <div class="card" id="walkStreakBox"></div>
-          <div class="card" id="walletWalkSummary"></div>
-
-          <div class="card">
-            <div class="card-title"><span>📜 최근 산책 기록</span></div>
-            <div id="walkHistory"></div>
+          <div id="walkStatsRow" class="summary-row" style="margin-bottom:12px;"></div>
+          <div class="segmented-control compact" role="tablist" aria-label="산책 기록 기간 필터">
+            <button type="button" class="seg-btn active" id="walkFilterAll" onclick="setWalkFilter('all')">전체</button>
+            <button type="button" class="seg-btn" id="walkFilter7d" onclick="setWalkFilter('7d')">최근 7일</button>
+            <button type="button" class="seg-btn" id="walkFilterMonth" onclick="setWalkFilter('month')">이번 달</button>
           </div>
-        </div>
-
-        <div id="walletSubPoints" style="display:none;">
-          <div class="card">
-            <div class="card-title"><span>💸 가족에게 포인트 양도</span></div>
-            <div class="form-row">
-              <label>받는 가족</label>
-              <select id="transferTo"></select>
-            </div>
-            <div class="form-row">
-              <label>양도 점수(P)</label>
-              <input type="number" id="transferAmount" placeholder="예: 100" />
-            </div>
-            <div class="form-row">
-              <label>메모 (선택)</label>
-              <input type="text" id="transferMemo" placeholder="예: 대신 산책 고마워!" />
-            </div>
-            <button class="btn btn-primary btn-sm" onclick="transferPoints()">양도하기</button>
-          </div>
-
-          <div class="card">
-            <div class="card-title"><span>📒 포인트 변동 내역</span></div>
-            <div id="pointLogList"></div>
-          </div>
+          <div id="walkHistory"></div>
         </div>
       </section>
     </main>
@@ -296,6 +270,51 @@
         <span class="nav-label">산책 지갑</span>
       </button>
     </nav>
+  </div>
+
+  <!-- 통합 메뉴 모달 -->
+  <div class="modal-backdrop" id="menuModal">
+    <div class="modal">
+      <div class="cal-header" style="margin-bottom:12px;">
+        <h3 style="margin:0;">메뉴</h3>
+        <button class="mini-btn" onclick="closeModal('menuModal')">닫기</button>
+      </div>
+      <div class="menu-profile-card">
+        <div class="menu-profile-avatar" id="menuUserIcon">👤</div>
+        <div style="flex:1; min-width:0;">
+          <div class="menu-profile-name" id="menuUserName">로그인이 필요해요</div>
+          <div class="list-sub" id="menuUserPoint">보유 점수 0 P</div>
+        </div>
+        <button class="mini-btn" onclick="closeModal('menuModal'); openLoginModal();">변경</button>
+      </div>
+      <div class="menu-list">
+        <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openLoginModal();">
+          <span class="menu-row-icon">👥</span>
+          <span class="menu-row-text"><strong>프로필 변경</strong><small>접속 가족 구성원 바꾸기</small></span>
+          <span class="menu-row-arrow">›</span>
+        </button>
+        <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openSettingsModal();">
+          <span class="menu-row-icon">⚙️</span>
+          <span class="menu-row-text"><strong>가족 규칙 및 설정</strong><small>목표 체중·둘레, 간식, 점수 규칙, PIN</small></span>
+          <span class="menu-row-arrow">›</span>
+        </button>
+        <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openRankingModal('stats');">
+          <span class="menu-row-icon">📊</span>
+          <span class="menu-row-text"><strong>포인트 통계 · 내역 · 양도</strong><small>누적 TOP, 월별 외출 통계, 변동 내역</small></span>
+          <span class="menu-row-arrow">›</span>
+        </button>
+        <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); openEventsModal();">
+          <span class="menu-row-icon">🎉</span>
+          <span class="menu-row-text"><strong>배라 이벤트 알림</strong><small>생일, 혼자 있는 시간, 최근 활동 로그</small></span>
+          <span class="menu-row-arrow">›</span>
+        </button>
+        <button type="button" class="menu-row-btn" onclick="closeModal('menuModal'); syncFromCloud(true);">
+          <span class="menu-row-icon">🔄</span>
+          <span class="menu-row-text"><strong>클라우드 동기화</strong><small>최신 가족 데이터 불러오기</small></span>
+          <span class="menu-row-arrow">›</span>
+        </button>
+      </div>
+    </div>
   </div>
 
   <!-- 로그인 모달 -->
@@ -413,7 +432,7 @@
       </div>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('targetGirthModal')">취소</button>
-        <button class="btn btn-teal" onclick="saveTargetGirth()">저장</button>
+        <button class="btn btn-girth" onclick="saveTargetGirth()">저장</button>
       </div>
     </div>
   </div>
@@ -432,7 +451,7 @@
       </div>
       <div style="display:flex; gap:8px;">
         <button class="btn btn-secondary" onclick="closeModal('girthManualModal')">취소</button>
-        <button class="btn btn-teal" onclick="saveManualGirth()">저장</button>
+        <button class="btn btn-girth" onclick="saveManualGirth()">저장</button>
       </div>
     </div>
   </div>
@@ -465,7 +484,7 @@
         </div>
         <div class="privacy-note">🔒 사진은 기기 안에서만 분석되며 서버에 저장되지 않아요.</div>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:12px;">
-          <button class="btn btn-teal" onclick="document.getElementById('girthCameraInput').click()">📷 카메라로 촬영하기</button>
+          <button class="btn btn-girth" onclick="document.getElementById('girthCameraInput').click()">📷 카메라로 촬영하기</button>
           <button class="btn btn-secondary" onclick="document.getElementById('girthGalleryInput').click()">🖼️ 사진첩에서 선택하기</button>
           <button class="btn btn-ghost btn-sm" onclick="closeGirthMeasureModal(); openGirthManualModal();">줄자로 잰 값 직접 입력하기</button>
         </div>
@@ -498,7 +517,7 @@
 
         <div style="display:flex; gap:8px; margin-top:12px;">
           <button class="btn btn-secondary" onclick="girthPrevStep()">이전</button>
-          <button class="btn btn-teal" id="girthNextBtn" onclick="girthNextStep()">다음: 배 폭 맞추기</button>
+          <button class="btn btn-girth" id="girthNextBtn" onclick="girthNextStep()">다음: 배 폭 맞추기</button>
         </div>
       </div>
 
@@ -525,7 +544,7 @@
         <div class="privacy-note" style="margin-bottom:12px;">※ 촬영 각도·털 두께에 따라 약 1~3cm 오차가 있을 수 있어요.</div>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-secondary" onclick="setGirthWizardStep(2)">다시 맞추기</button>
-          <button class="btn btn-teal" onclick="saveCameraGirth()">기록 저장</button>
+          <button class="btn btn-girth" onclick="saveCameraGirth()">기록 저장</button>
         </div>
       </div>
     </div>
@@ -630,13 +649,76 @@
     </div>
   </div>
 
-  <!-- 랭킹 모달 -->
+  <!-- 포인트 통계 · 내역 · 양도 통합 모달 -->
   <div class="modal-backdrop" id="rankingModal">
-    <div class="modal">
-      <h3>🏆 가족 포인트 랭킹</h3>
-      <div style="margin-bottom:10px;"><strong style="font-size:13px;">누적 적립 TOP</strong><div id="rankEarnedList"></div></div>
-      <div style="margin-bottom:12px;"><strong style="font-size:13px;">누적 사용 TOP</strong><div id="rankSpentList"></div></div>
-      <button class="btn btn-primary btn-sm" onclick="closeModal('rankingModal')">닫기</button>
+    <div class="modal modal-wide">
+      <div class="cal-header" style="margin-bottom:10px;">
+        <h3 style="margin:0;">📊 포인트 통계</h3>
+        <button class="mini-btn" onclick="closeModal('rankingModal')">닫기</button>
+      </div>
+
+      <div class="points-hero-strip">
+        <span class="list-sub" id="rankModalUserLabel">내 보유 점수</span>
+        <strong id="rankModalMyPoint">0 P</strong>
+      </div>
+
+      <div class="segmented-control" role="tablist" aria-label="포인트 메뉴 탭">
+        <button type="button" class="seg-btn active" id="pTabStats" onclick="switchPointsModalTab('stats')">통계</button>
+        <button type="button" class="seg-btn" id="pTabHistory" onclick="switchPointsModalTab('history')">내역</button>
+        <button type="button" class="seg-btn" id="pTabTransfer" onclick="switchPointsModalTab('transfer')">양도</button>
+      </div>
+
+      <!-- 탭 1: 통계 (월별 외출 통계 + 누적 TOP) -->
+      <div id="pointsPaneStats">
+        <div class="stats-block">
+          <div class="cal-header" style="margin-bottom:8px;">
+            <strong style="font-size:13.5px;">📅 월별 외출 통계</strong>
+            <div class="cal-nav" style="gap:6px;">
+              <button class="mini-btn" onclick="changeStatsMonth(-1)">◀</button>
+              <strong id="statsMonthTitle" style="font-size:12.5px;"></strong>
+              <button class="mini-btn" onclick="changeStatsMonth(1)">▶</button>
+            </div>
+          </div>
+          <div id="monthlyOutingStats"></div>
+        </div>
+
+        <hr class="modal-hr" />
+
+        <div class="stats-block">
+          <strong style="font-size:13.5px; display:block; margin-bottom:6px;">🏅 누적 적립 TOP</strong>
+          <div id="rankEarnedList"></div>
+        </div>
+        <div class="stats-block" style="margin-top:12px;">
+          <strong style="font-size:13.5px; display:block; margin-bottom:6px;">💸 누적 사용 TOP</strong>
+          <div id="rankSpentList"></div>
+        </div>
+      </div>
+
+      <!-- 탭 2: 내역 -->
+      <div id="pointsPaneHistory" style="display:none;">
+        <div class="segmented-control compact" style="margin-bottom:10px;">
+          <button type="button" class="seg-btn active" id="pLogFilterAll" onclick="setPointLogFilter('all')">전체 내역</button>
+          <button type="button" class="seg-btn" id="pLogFilterMine" onclick="setPointLogFilter('mine')">내 내역</button>
+        </div>
+        <div id="pointLogList"></div>
+      </div>
+
+      <!-- 탭 3: 양도 -->
+      <div id="pointsPaneTransfer" style="display:none;">
+        <div class="form-row">
+          <label>받는 가족</label>
+          <select id="transferTo"></select>
+        </div>
+        <div class="form-row">
+          <label>양도 점수(P)</label>
+          <input type="number" id="transferAmount" placeholder="예: 100" inputmode="numeric" />
+        </div>
+        <div class="form-row">
+          <label>메모 (선택)</label>
+          <input type="text" id="transferMemo" placeholder="예: 대신 산책 고마워!" />
+        </div>
+        <button class="btn btn-primary" onclick="transferPoints()">양도하기</button>
+      </div>
     </div>
   </div>
 
@@ -658,6 +740,6 @@
   </div>
 
   <div class="toast" id="toast"></div>
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
